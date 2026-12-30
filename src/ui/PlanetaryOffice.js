@@ -1,7 +1,7 @@
 import { formatTallies as money } from '../currency.js';
 import { COLONY_DISTRICTS as models } from '../data/frontierColony.js';
 import { avatar } from './art.js';
-import { limits, supplyLimits, floors, interval, saving } from '../engine/PlanetaryOffice.js';
+import { limits, supplyLimits, repairLimits, floors, interval, saving } from '../engine/PlanetaryOffice.js';
 
 const names={needs:'Local needs',off:'Stop',land:'Develop land',lines:'Extend utilities'};
 const short=n=>n?n/1000+'k':'0';
@@ -16,7 +16,7 @@ function appointment(slot,control,esc,details) {
     <small>In office since day ${staff.since}</small>
     ${details(key+'-return','Change appointment',`
       <p>${staff.person?'Returns to the flagship with their experience and equipment.':'Ends this local appointment. Signing fees are spent.'}
-      ${key==='governor'?'Delegated construction and new freight awards stop.':'Future orders lose this discount.'}</p>
+      ${key==='governor'?'Delegated repairs, construction and new freight awards stop.':'Future orders lose this discount.'}</p>
       ${control('release:'+key,staff.person?'Recall to flagship':'Release official',blocker)}
       ${blocker?`<small>${esc(blocker)}</small>`:''}`)}`;
   const list=applicants.map(a=>`<article>${card(a)}
@@ -70,12 +70,17 @@ export function planetaryOffice(p,button,esc){
     ${latest?`<p class="council-log">${esc(latest)}</p>`:''}
     <div class="council-grid">${rows}</div>
     ${details('supplies','Supply contracts · '+(b.supplies.limit?money(Math.max(0,b.supplies.limit-b.supplies.committed))+' left':'Manual'),
-      '<p>Allow the governor to post one order a day for missing depot stock and accept the lowest escrow bid. Your own postings stay manual. Construction orders are separate.</p>'+
+      '<p>Allow the governor to post one order a day for missing depot stock and accept the lowest escrow bid. Your own postings stay manual. Urgent supplies come first. Orders cover orbital reserves, six surface days and requested building materials.</p>'+
       '<p>Uses local freight cash first, then company cash above your floor and HQ reserve. Each award counts its full escrow against this 28-day limit. Unused funds return to the freight account.</p>'+
       '<strong>'+money(b.supplies.committed)+' committed · resets day '+b.reset+'</strong>'+
       (chief?choices(supplyLimits,b.supplies.limit,'supplies:',n=>n?short(n):'Stop'):'<p>Appoint a governor to authorize freight.</p>')+
       (chief&&b.supplies.limit?'<p>'+esc(b.supplies.status??'Reviewing bids tomorrow')+'</p>':'')+
       '<small>Stopping new awards leaves previous bookings in place.</small>')}
+    ${details('repairs','Maintenance · '+money(b.repairs.spent)+' of '+money(b.repairs.limit),`
+      <p>Repair the station at 76% integrity or below. Each 24 points costs 900 GT and 5 parts. The company cash floor applies.</p>
+      <p>While authorized, crews also use local supplies to fix pumps and habitats. Construction and outside relief stay separate.</p>
+      ${chief ? choices(repairLimits,b.repairs.limit,'repairs:',v=>v?money(v):'Manual') : '<p>Appoint a governor to delegate repairs.</p>'}
+      <small>${b.repairs.limit?esc(b.repairs.status??'Checking tomorrow'):'Manual repairs'} · Resets day ${b.reset}</small>`)}
     ${details('rules','How orders work',`<p>Choose a limit and one instruction per department. One start stops the order after approval. Repeat keeps it in force across budget periods. Directors lower the price of their own orders. A governor can work without them. Funded departments take turns. Blocked orders wait.</p>
       <p>Local needs checks power and beds in Public works, production gaps in Industry and air, water, food and medicine in Public services. The governor waits if the chosen department has no need.</p>
       <p>Buildings require vacant, serviced plots. Extend utilities adds one neighbouring corridor. Develop land opens one tract at a time. No demolition. Stopping future starts leaves work in progress intact.</p>

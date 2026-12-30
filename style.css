@@ -2339,3 +2339,33 @@ button.ops-row:hover {border-color:var(--accent)}
 #panel-shipyard .dock :is(.dock-tabs,.dock-tools,.dock-palette) button{min-height:40px;font-size:.8rem;padding:5px}
 #panel-shipyard .dock button.deck-bay{min-width:23px}
 }
+
+.locker-art {vertical-align:middle;flex:none;margin-inline-end:.25rem}
+.reserve-levels .locker-art {display:block;margin-bottom:3px;width:32px;height:32px}
+.supply-watch {background:#0a192c;padding:.55rem;border:1px solid #385672;margin:.55rem 0}
+.supply-watch summary {color:#ffe0a2;font-weight:700;cursor:pointer}
+.watch-grid {display:grid;grid-template-columns:minmax(0,1.6fr) repeat(3,minmax(0,1fr));align-items:stretch;margin:.6rem 0;gap:2px;font-variant-numeric:tabular-nums}
+.watch-grid>b,.watch-grid>span {background:#142b43;padding:.3rem;overflow-wrap:anywhere;align-content:center}
+.watch-grid>b {background:#1f4556}
+.watch-grid small {display:block;color:#a3c9da}
+.watch-grid .urgent {color:#ffb373}
+.watch-grid .locker-art {width:30px;height:30px}
+@media(max-width:550px){.watch-grid {font-size:.8rem}.watch-grid>span,.watch-grid>b {padding:.25rem .12rem}.watch-grid .locker-art{display:block;width:24px;height:24px}}
+
+.flight-craft .compact-profile {height:auto;max-height:225px;image-rendering:pixelated;background:#091729}
+.wing-crew,.wing-bars,.sortie-fuel {display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin:.5rem 0}
+.wing-crew>div {flex:1;min-width:8rem;overflow-wrap:anywhere}
+.wing-crew small,.sortie-fuel b {display:block}
+.wing-bars label {flex:1;min-width:6rem}
+.wing-bars meter {display:block;width:100%}
+.sortie-fuel span {padding:.4rem;background:#0c1a2e;font-size:.85rem}
+.sortie-fuel b {color:#a1f9df}
+.sortie-risk {max-width:100%;border:1px solid #d87c42;padding:.55rem;color:#ffc788}
+.sortie-risk summary {cursor:pointer;font-weight:bold}
+
+.dock-summary {font-size:.85rem;color:#b5cce4;margin-top:8px}
+.dock-summary span,.dock-summary small,.fit-fixes small {display:block;line-height:1.45}
+.kept-draft {padding-top:.5rem;margin-top:.45rem;border-top:1px solid #3c5369;overflow-wrap:anywhere}
+.fit-fixes {margin-top:.5rem;display:grid;gap:4px}
+.fit-fixes strong,.kept-draft b{color:#ffe097}
+.dock .fit-fixes .dock-choice {text-align:left;cursor:pointer;white-space:normal;padding:.5rem}

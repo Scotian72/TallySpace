@@ -490,6 +490,7 @@ export function deckView(s) {
         fleetId: entry?.id ?? null, groupId: entry ? s.taskFleetFor(entry.id)?.id ?? null : null,
         rendezvous: rendezvousQuote(s, entry),
         fuel: item.stored?.fuel ?? ship?.fuel ?? null, fuelCapacity: spec.fuelCapacity, hull: item.stored?.compartments.hull ?? ship?.integrity ?? null,
+        manifest: crewRoles(spec).map(role=>({role,name:item.roles[role]})),
         assignments: held(item) && !item.wing ? crewRoles(spec).map((role) => ({
           role, name: item.roles[role],
           candidates: s.company.crew.filter((crew) => !crew.isFounder && !crew.isPartner && crew !== s.ship.captain)

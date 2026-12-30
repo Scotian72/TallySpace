@@ -339,7 +339,7 @@ export function advanceStation(s, project, rivals, note) {
   }
   if (station.parts) {
     const stored = project.stores.parts + Object.values(project.orders).reduce((sum, order) => sum + order.manifest.parts, inboundTender(project, 'parts'));
-    const feed = Math.min(Math.max(0, R.factory.partsFloor + activeInputs(project).parts - stored), station.parts);
+    const feed = Math.min(Math.max(0, Math.max(lifeFloor(project,'parts'),R.factory.partsFloor + activeInputs(project).parts) - stored), station.parts);
     project.stores.parts += feed;
     station.parts -= feed;
   }

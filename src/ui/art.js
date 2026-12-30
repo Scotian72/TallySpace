@@ -1,3 +1,5 @@
+import { PLATES as wingArt } from './keels-wing.js';
+import { PLATES as wingAlert } from './keels-wing-alert.js';
 import { equipmentOf } from '../data/fieldEquipment.js';
 import { SPECIALISTS } from '../data/robotics.js';
 import { formatTallies } from '../currency.js';
@@ -627,28 +629,12 @@ function frameDetail(look, x0, cy, panelTop, panelHeight) {
 }
 
 export function smallCraftProfile(spec, label = '', integrity = null) {
-  const flint = (spec?.id ?? spec?.templateId) === 'flint';
-  const body = flint
-    ? `<path fill="#45586b" d="M32 12h31l34 17 40 1 46 16-46 16-40 1-34 17H32l16-24V36z"/>
-      <path fill="#7d8b9b" d="M24 27h83l21 8-21 7H24l6-7zm0 23h83l21 7-21 8H24l6-8z"/>
-      <path fill="#cfa36e" d="M62 16h7l14 8h-6zm0 60h7l14-8h-6z"/>
-      <path fill="#122b3c" stroke="#9fd5e3" d="m110 40 19-3 18 9-18 9-19-3z"/>`
-    : `<path fill="#53687d" d="M37 16h91l46 15 15 15-15 15-46 15H37l-12-14V30z"/>
-      <path fill="#768a9d" d="M26 12h93l10 14-18 5H27l-9-9zm0 68h93l10-14-18-5H27l-9 9z"/>
-      <path fill="#d6a052" d="M86 13h12l8 17H94zm0 66h12l8-17H94z"/>
-      <path fill="#122b3c" stroke="#9fd5e3" d="m129 32 36 9 7 5-7 5-36 9z"/>
-      <path stroke="#9fd5e3" d="M139 35v22m0-11h31"/>`;
-  return `<svg class="compact-profile" shape-rendering="crispEdges" viewBox="0 0 210 92" role="img" aria-label="${attr(label)}">
-    <path stroke="#34465a" stroke-dasharray="2 7" d="M0 23h210M0 46h210M0 69h210M52 0v92m53-92v92m53-92v92"/>
-    <path stroke="#59a5be" stroke-width="2" d="M14 42h19m-22 8h22"/>
-    ${body}
-    <path fill="#1a253a" d="M28 30h49v10H28Zm0 22h49v10H28Z"/>
-    <path fill="#57c9dd" d="M12 32h22v6H12Zm0 22h22v6H12Z"/>
-    <path fill="#c7f8ff" d="M18 33h15v2H18Zm0 22h15v2H18Z"/>
-    <path fill="#a2b8bc" d="M30 29h38v2H30Zm0 23h38v2H30Zm45 -10h31v3H75Z"/>
-    <path fill="#ffc375" d="M40 30h5v10h-5Zm0 22h5v10h-5Zm37 -15h6v18h-6Z"/>
-    <path fill="#485468" d="M50 32h16v5H50Zm0 22h16v5H50Z"/>
-    ${scars(integrity,40,46,107,35)}
+  const id=(spec?.id??spec?.templateId)==='flint'?'flint':'gull';
+  const plates=integrity!=null && integrity<=40?wingAlert:wingArt;
+  return `<svg class="compact-profile" shape-rendering="crispEdges" viewBox="0 0 256 132" role="img" aria-label="${attr(label)}">
+    <path stroke="#34465a" stroke-dasharray="2 7" d="M0 33h256M0 66h256M0 99h256M64 0v132m64-132v132m64-132v132"/>
+    <image width="256" height="132" style="image-rendering:pixelated" href="${plates[id]}"/>
+    ${scars(integrity,24,66,144,integrity<45?40:23)}
   </svg>`;
 }
 

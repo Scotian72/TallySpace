@@ -144,10 +144,11 @@ export function wingOrder(s, id, mission, targetId) {
   return s.say(line);
 }
 
+const returnDays=wing=>Math.max(1,wing.phase==='outbound'?wing.leg-wing.remaining:wing.leg);
 function returnToDeck(wing) {
-  const distance = wing.phase === 'outbound' ? wing.leg - wing.remaining : wing.leg;
+  const distance = returnDays(wing);
   wing.phase = 'returning';
-  wing.remaining = Math.max(1, distance);
+  wing.remaining = distance;
 }
 
 function appendReport(s, item, result) {
@@ -283,7 +284,9 @@ export function wingView(s) {
     const { wing, stored } = item;
     const workDays = wing.phase === 'outbound' ? wing.work : 0;
     const until = wing.remaining + workDays + (wing.phase === 'outbound' || wing.phase === 'on station' ? wing.leg : 0);
-    return [item.id, { ...wing, until: s.day + until, surplus: stored.fuel - (until * burn + landingFuel),
+    const recall=returnDays(wing);
+    return [item.id, { ...wing, reserve, burn, recallDay:s.day+recall, recallFuel:stored.fuel-recall*burn-landingFuel,
+      until: s.day + until, surplus: stored.fuel - (until * burn + landingFuel),
       extension: stored.fuel - ((until + 1) * burn + landingFuel), canRecall: ['outbound', 'on station'].includes(wing.phase) }];
   }));
   return {

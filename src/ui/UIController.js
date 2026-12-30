@@ -40,6 +40,7 @@ import { LONG_ROAD_CALL, LONG_ROAD_RESOLUTIONS } from '../data/longRoad.js';
 import { CASH_RESERVE_DAYS, reserveBalance } from '../engine/CashPlan.js';
 import { ITINERARY_LIMIT, pendingStops } from '../engine/DispatchItinerary.js';
 import { planetaryOffice } from './PlanetaryOffice.js';
+import { lockerIcon } from './LockerArt.js';
 import { districtMap, services, landPanel, exhaust } from './DistrictMap.js';
 import { chartPosition, colonyHorizon, atlasWorld } from './WorldArt.js';
 import { StationDeck, MARROW_GREETING, canVisitDeck } from './StationDeck.js';
@@ -854,7 +855,7 @@ export default class UIController {
       }
       return;
     }
-    if (['inspect-bay','inspect-refit','mount-fit','mount-refit','dock-undo','dock-redo','dock-light','design-part'].includes(action)) {
+    if (['draft-keep','draft-open','draft-forget','draft-pin','inspect-bay','inspect-refit','mount-fit','mount-refit','dock-undo','dock-redo','dock-light','design-part'].includes(action)) {
       dockCommand(this,action,arg,target);
       return;
     }
@@ -3172,6 +3173,39 @@ export default class UIController {
     </section>`;
   }
 
+  colonyWatch(active,control) {
+    const {accounts:a,station,colony:c,tenders,blockade,incidents}=active;
+    if(!active.supplyWatch?.length)return '';
+    const local=incidents?.active.find(item=>item.slot==='local');
+    const rows=active.supplyWatch;
+    const gap=rows.find(x=>x.units && !tenders.active.some(t=>t.good===x.good));
+    const lots=gap && tenders.posting.find(t=>t.good===gap.good)?.lots;
+    const qty=lots?.slice().sort((a,b)=>a-b).find(n=>n>=gap.units)??(lots?.length?Math.max(...lots):0);
+    const top=rows.find(x=>x.shortage)??rows[0];
+    const dock=station.integrity<55?'Dock unsafe':active.arrears?'Unpaid watch':!active.online?'Depot idle':
+      active.stores.fuel<=3?'Shuttle grounded':top.shortage?'Shortage':top.rank===1?'Low stores':'Supply watch';
+    const days=n=>n==null?'—':n+' d';
+    const spend=a.freight+a.watch;
+    const danger=top.shortage||!active.online||station.integrity<55||active.stores.fuel<=3;
+    return `<details id="supply-watch" class="supply-watch" ${danger?'open':''}><summary>${dock} · ${c.population} residents · ${c.health}% health</summary>
+      <p>${esc(c.transfers)} ${c.isolation?'Surface imports paused.':''}</p>
+      <div class="watch-grid"><b>Stores</b><b>Orbit</b><b>Ground</b><b>On way</b>
+      ${rows.map(r=>`<span class="${r.shortage?'urgent':''}">${lockerIcon(r.good)}${esc(GOODS[r.good].short)}</span>
+        <span>${r.stock}<small>${days(r.dock)}</small></span>
+        <span>${r.local}<small>${days(r.home)}</small></span>
+        <span>${r.incoming}${r.shortage?'<small class="urgent">Low</small>':''}</span>`).join('')}</div>
+      <small>Days at current ration and routine service rates, including booked settlers. Production, industry and construction can change this. Cargo on the way is counted separately.</small>
+      <div class="controls">
+      ${station.integrity<=76?control('station-repair','Restore station · 900 GT',station.repairBlocker):''}
+      ${local?control('resolve-incident|local','Fix local breakdown',local.reason):''}
+      ${gap&&qty&&!blockade.closed?control('tender-post|'+gap.good+':'+qty,'Invite bids · '+qty+' '+GOODS[gap.good].short,tenders.active.length>=3?'All tender slots in use':null):''}
+      </div>
+      ${gap&&qty&&!blockade.closed?'<small>Inviting bids is free. Choose the carrier and pay from the freight account.</small>':''}
+      <p>Day ${a.day}–${a.today} · ${money(spend)} freight and watch · ${a.costs?Math.round(spend*100/a.costs):0}% of operating costs. ${a.net<0?'Operating loss':'Operating surplus'} ${money(Math.abs(a.net))}.</p>
+      ${a.net<0&&active.supplierCount>1?'<small>Compare outside bids before sending three crews. Keep fuel deliveries covered when recalling a supplier.</small>':''}
+    </details>`;
+  }
+
   blockadePanel(active, control) {
     const b = active.blockade;
     if (!b) return '';
@@ -3189,13 +3223,14 @@ export default class UIController {
       <h3>Port authority · ${esc(active.name)}</h3>
       <p><strong>${label}</strong>${b.patrol ? ' · Warrant on ' + esc(b.patrol.name) + ' through day ' + b.patrol.until : ''}
         ${b.drill ? ' · Exercise ends after day ' + b.drill : ''}</p>
+      ${this.colonyWatch(active,control)}
       <p class="subtext">Orbit · on hand / ${active.protectStores ? 'protected' : 'proposed reserve'}</p>
       <div class="reserve-levels">${Object.entries(b.floors).map(([good,min]) => {
         const stock = active.stores[good];
-        return `<div class="${stock < min ? 'short' : ''}">${good === 'fuel' ? 'Fuel drums' : esc(GOODS[good].short)}
+        return `<div class="${stock < min ? 'short' : ''}">${lockerIcon(good)}${good === 'fuel' ? 'Fuel drums' : esc(GOODS[good].short)}
           <b>${stock} / ${min}${stock < min ? ' ↓' : ''}</b><meter min="0" max="${min}" value="${Math.min(stock,min)}"></meter></div>`;
       }).join('')}</div>
-      <p>${active.protectStores ? 'Shuttles lift surplus for orbit. Repairs, defence and settlers can draw on reserves.' :
+      <p>${active.protectStores ? 'Shuttles lift surplus for orbit. Even an idle depot can take relief if it has fuel, paid staff and a safe dock.' :
         'Protect supplies from exports, visiting ships and industrial use. This also sets surface imports to local production first.'}</p>
       <div class="controls">${control('protect-stores', active.protectStores ? 'Release reserves' : 'Protect reserves')}
         ${control('blockade-drill', b.drill ? 'End exercise' : 'Start 365-day blockade exercise')}</div>
@@ -3398,6 +3433,10 @@ export default class UIController {
     const blocker = plot.options.find((model) => model.blocker && (model.type === 'housing' || model.type === 'farm'))?.blocker;
     const shift = plot.canPrioritize && shiftPreview(s.outposts.project.colony,s.day,plot.id,zoning.pumpDown);
     return `<section class="colony-districts" aria-label="Colony districts">
+      ${colony.kitModel?`<article class="panel"><h4>Material request · ${esc(colony.kitModel.label)}</h4>
+        <p>${colony.stock.metals} of ${colony.kitModel.metals} metals · ${colony.stock.parts} of ${colony.kitModel.parts} parts · ${money(colony.kitModel.cost)} to build</p>
+        <p class="subtext">${colony.isolation?'Imports paused. Resume to receive supplies.':'Suppliers and shuttles use the new targets. No money is set aside. Other orders may still use these stores.'}</p>
+        ${control('colony-kit|cancel','Clear request')}</article>`:''}
       ${planetaryOffice(active,control,esc)}
       ${landPanel(colony,active,control,esc)}
       <div id="surface-shifts" tabindex="-1">${districtMap(colony,plot,this.townLayer,status,terrain)}</div>
@@ -3426,6 +3465,9 @@ export default class UIController {
             `<li><strong>${esc(model.label)}${model.watts?' · '+model.watts+' MW':''}</strong><p>${esc(service(model))}${exhaust(model.type)}</p>
               <p class="subtext">${goods({ metals: model.metals, parts: model.parts })} · ${money(model.cost)} · ${model.days} days</p>
               ${control('colony-district|' + plot.id + ':' + model.type, 'Build ' + model.label, model.blocker)}
+              ${colony.localFirst && model.type!==colony.kit && (model.type!=='water'||colony.profile.melt) &&
+                (colony.stock.parts<model.parts || colony.stock.metals<model.metals) ?
+                control('colony-kit|'+model.type,colony.kit?'Replace request':'Request materials'):''}
               ${model.blocker && model.blocker !== blocker ? `<p class="subtext">${esc(model.blocker)}</p>` : ''}</li>`
           ).join('')}</ul>`}`}
       </div>
@@ -3623,14 +3665,23 @@ export default class UIController {
     if (!mission) return '';
     if (mission.phase) {
       const port = systemById[mission.to].short;
-      const extend = mission.extension < 0 ? 'Extend past return fuel' : mission.extension < 5 ? 'Extend into reserve' : 'Extend screen one day';
+      const risky=mission.extension<mission.reserve;
+      const extend = mission.extension < 0 ? 'Risk loss · hold one day' : risky ? 'Use reserve · hold one day' : 'Extend screen one day';
+      const extra = `<button type="button" class="btn-secondary" data-action="${action}" data-arg="${args}wing-control|${esc(item.id)}|extend" ${blocked || mission.remaining >= 6 ? 'disabled' : ''}>${extend}</button>`;
       return `<div class="flight-orders">
         <p><strong>${esc(capital.launchLabels[mission.mission])} · ${esc(port)}</strong></p>
         <p class="subtext">Recovery day ${mission.until} · ${mission.surplus < 0 ? `Short ${-mission.surplus} return fuel`
           : `${mission.surplus} fuel projected at landing`}${mission.picked ? ` · ${mission.picked} survivors aboard` : ''}</p>
+        <div class="sortie-fuel">
+          <span>Burn <b>${mission.burn}/day</b></span>
+          <span>Reserve <b>${mission.reserve}</b></span>
+          ${mission.canRecall?`<span>Recall now <b>Day ${mission.recallDay} · ${mission.recallFuel} fuel left</b></span>`:''}
+        </div>
         <div class="controls">
           ${mission.canRecall ? `<button type="button" class="btn-secondary" data-action="${action}" data-arg="${args}wing-control|${esc(item.id)}|recall" ${blocked ? 'disabled' : ''}>Recall to carrier</button>` : ''}
-          ${mission.phase === 'on station' ? `<button type="button" class="btn-secondary" data-action="${action}" data-arg="${args}wing-control|${esc(item.id)}|extend" ${blocked || mission.remaining >= 6 ? 'disabled' : ''}>${extend}</button>` : ''}
+          ${mission.phase === 'on station' ? !risky ? extra :
+            `<details class="sortie-risk"><summary>Risk another day</summary>
+            <p>${mission.extension<0?'The craft will run out of fuel unless recalled early. The crew could be lost.':'Recovery will use the reserve.'} Projected landing fuel ${mission.extension}.</p>${extra}</details>` : ''}
         </div>
       </div>`;
     }
@@ -3704,6 +3755,16 @@ export default class UIController {
     const args = remote ? carrier + '|' : '';
     const shop = Array.from(this.el(remote ? 'panel-fleet' : 'panel-ship').querySelectorAll('.flight-shop')).find((item) => item.dataset.carrier === carrier);
     const blocked = s.isOver || s.hasBlockingEvent || s.pendingCombat || s.pendingFleetCall || (remote && (host.travelPlan || s.taskFleetFor(carrier)?.run));
+    const roster=remote?s.getFleetShip(carrier).crew:s.company.crew;
+    const portraits=(item)=>{
+      const members=item.fleetId?s.getFleetShip(item.fleetId)?.crew??[]:roster;
+      return item.manifest.map(({role,name})=>{
+        const m=members.find(person=>person.name===name);
+        if(!m)return '';
+        return `<div class="wing-crew">${avatar(m,44,s.getCrewAge(m).age)}
+          <div><b>${esc(name)}</b><small>${role==='pilot'?'Pilot':'Systems'} · ${Math.round(m.fatigue??0)}% fatigue</small></div></div>`;
+      }).join('');
+    };
     const purchase = view.offers.map((item) => `<article class="flight-craft">
       ${smallCraftProfile(item, item.name)}
       <h3>${esc(item.name)}</h3><p>${esc(item.description)}</p>
@@ -3723,7 +3784,9 @@ export default class UIController {
         ${berth ? this.assetButton('bay/' + carrier + '/' + item.id) : item.port ? this.assetButton('ship/' + host.hangar.craft.find(c => c.id === item.id).fleetId) : ''}
         <p class="subtext">${esc(item.type)} · ${esc(item.registry)} · ${mission?.phase ? esc(mission.phase) : berth ? 'In its rack' : item.port
           ? `${item.underway ? 'Flying to' : 'Docked at'} ${esc(systemById[item.port].name)}` : 'Away from the company'}</p>
-        ${item.hull !== null ? `<p>Hull ${item.hull}% · Fuel ${item.fuel}/${item.fuelCapacity}</p>` : ''}
+        ${item.hull !== null ? `<div class="wing-bars"><label>Hull ${item.hull}%<meter min="0" max="100" low="45" high="75" optimum="100" value="${item.hull}"></meter></label>
+         <label>Fuel ${item.fuel}/${item.fuelCapacity}<meter min="0" max="${item.fuelCapacity}" low="6" high="15" optimum="${item.fuelCapacity}" value="${item.fuel}"></meter></label></div>` : ''}
+        ${portraits(item)}
         ${berth && !mission?.phase ? `<div class="dispatch-fields">
           ${item.assignments.map(({ role, name, candidates }) => `<label>${role === 'pilot' ? 'Pilot' : 'Systems seat'}
             <select data-action="flight-seat" data-carrier="${esc(carrier)}" data-craft="${esc(item.id)}" data-role="${role}" ${blocked ? 'disabled' : ''}>

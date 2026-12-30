@@ -28,7 +28,7 @@ const profiles = {
 const ink='101825',jet='68d6fc',glass='8ce2ee',dark='303e51',mid='60758a',metal='8ca2ad',white='ced9d7',copper='bd7245';
 function image(frame) {
   const z=new Float32Array(N), mat=new Uint32Array(N), glow=new Uint8Array(N);
-  const [a,b,offset,d,r,h,c,s,paint]=KEELS[frame];
+  const [a,b,offset,d,r,h,c,s,paint]=KEELS[frame]??[0,0,0,0,0,0,0,0,frame==='flint'?'ff5e36':'ffba42'];
   let seed=8713+Object.keys(KEELS).indexOf(frame)*98073;
   function dice(n) { seed=(Math.imul(seed,1664525)+1013904223)>>>0;return Math.floor(seed*n/4294967296); }
   function point(x,y,v,col,lamp=0){
@@ -121,6 +121,88 @@ function image(frame) {
       bars(x+10,y-1,Math.floor((w-28)/3),13,glass);
     }
     box(x+w-5,y-2,2,5,10,'f96339',2);
+  }
+  // Carrier craft have no interstellar drive. Show one cockpit and the
+  // actual number of seats, recovery hardware and externally mounted gear.
+  if(frame==='flint'||frame==='gull') {
+    const single=frame==='flint';
+    const canopy=(x,y,w,t)=>{
+      hatch(x-2,y-2,w+4,t+4,13,dark,7,3);
+      hatch(x,y,w,t,14,'1a445a',6,4);
+      hatch(x+3,y+3,w-7,t-6,15,'126981',4,2);
+      box(x+6,y+2,w-12,2,17,glass,1);
+      box(x+9,y+4,Math.floor(w/3),2,18,white);
+      hatch(x+6,y+5,11,t-9,17,ink,2,1);
+      box(x+7,y+6,3,t-11,18,mid);
+      box(x+w-8,y+4,2,t-8,17,ink);
+      bars(x+w-7,y+6,2,17,jet);
+    };
+    if(single){
+      // Cranked wings with twin outboard autocannons and two engine rails.
+      spine([19,9,38,16,55,21,79,27,94,32,127,25,156,15,193,11,207,5,238,2],3,mid,3);
+      for(let v=0;v<41;v++)both(v+14,(y)=>{
+        const x=61-Math.floor(v*.44),w=104-Math.floor(v*2.22);
+        for(let i=0;i<w;i++){
+          const col=i<2||i>w-3||v>38?dark:i<5||i>w-6?metal:v>35||i>w-13?paint:i<9||i>w-18?white:
+            i===15||v===25||v===23?mid:'a9bac3';
+          point(x+i,y,4+Math.min(i,w-i,41-v,6)/2,col);
+        }
+      });
+      skin(6);
+      both(46,(y,sign)=>{
+        hatch(32,y-3,62,7,6,white,3);box(37,y-1,40,3,9,paint);
+        box(72,y-1,33,2,8,metal); box(102,y-2,8,4,9,dark);
+        box(41,y+sign*4,5,1,8,sign<0?'fa5142':'66fcb3',4);
+      });
+      both(22,(y,sign)=>{
+        hatch(24,y-9,101,19,7,metal,7,4);engine(15,y,54,10);
+        hatch(72,y-8,57,17,9,white,7,4);
+        ribs(76,y-5,12,4,mid);
+        box(94,y-7,4,15,13,paint);
+        hatch(100,y-3,53,7,11,dark,3);
+        box(106,y-2,49,4,13,mid);box(127,y-1,42,2,14,metal);
+        box(165,y-2,8,4,15,dark);box(169,y-2,2,4,16,copper);
+        bars(103,y+sign*5,3,13,glass);
+      });
+      spine([31,8,54,13,103,15,128,14,169,14,184,11,203,8,233,3,244,1],9,white,5);
+      hatch(34,58,97,17,13,mid,5,3);ribs(51,60,17,5,mid);
+      hatch(72,60,54,13,15,white,4,2);box(76,64,49,5,18,paint);
+      box(103,62,4,9,19,dark);box(111,62,3,9,19,dark);
+      canopy(136,56,40,21);
+      box(186,65,47,3,14,paint);
+      both(6,y=>box(184,y,14,1,14,mid));
+    } else {
+      spine([24,18,32,24,57,26,74,32,133,31,158,25,188,23,210,17,219,9],4,white,5);
+      skin(7);
+      both(31,(y,sign)=>{
+        hatch(37,y-8,125,17,6,mid,6,2);
+        hatch(62,y-14,27,29,8,metal,4,3);hatch(128,y-14,24,29,8,metal,4,3);
+        engine(25,y,44,11);
+        hatch(72,y-11,94,23,11,white,6,4);
+        hatch(78,y-9,36,19,13,paint,4,2);
+        for(let k=0;k<4;k++) box(82+8*k,y-7,2,15,16,copper);
+        hatch(119,y-8,30,17,14,'c2c6c4',3);
+        box(125,y-1,12,3,17,'eb5036');box(129,y-5,4,11,17,'eb5036');
+        box(154,y-6,3,13,15,paint);bars(156,y,3,16,glass);
+        hatch(87,y+14*sign-3,47,7,8,mid,2);
+        box(94,y+14*sign-1,34,3,11,paint);
+        box(112,y+14*sign-1,5,3,12,white);
+      });
+      engine(19,66,54,13);
+      hatch(64,47,91,39,10,'cfddda',8,4);
+      hatch(68,50,63,33,12,mid,6,4);
+      for(let i=0;i<4;i++){
+        hatch(71+i*14,52,14,29,14,i===0?paint:metal,3,2);
+        box(75+i*14,59,6,15,16,dark);box(76+i*14,61,4,11,17,mid);
+      }
+      drum(141,66,14,paint);
+      hatch(154,46,57,41,11,paint,12,4);
+      both(9,y=>canopy(164,y-8,37,17));
+      box(160,65,54,3,18,metal);hatch(211,59,15,15,12,dark,4);
+      drum(220,66,5,glass);
+      box(224,65,17,2,14,metal); box(237,64,5,4,15,glass,2);
+    }
+    return {z,mat,glow};
   }
   // Distinct outlines, with actual gaps between outer booms and central hull.
   const equipment={

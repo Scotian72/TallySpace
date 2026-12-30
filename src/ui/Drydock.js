@@ -3,7 +3,8 @@ import { PLATES as alarm } from './keels-alarm.js';
 import { PLATES as flight } from './keels-flight.js';
 import { PLATES as sunset } from './keels-sunset.js';
 import { KEELS,BAYS,mountPoints } from '../data/drydock.js';
-import { FRAMES,COMPONENTS } from '../data/shipyard.js';
+import { FRAMES,COMPONENTS,SHIPYARD_RULES } from '../data/shipyard.js';
+import { COMPLEMENTS,MESS,WATCHES } from '../data/shipCompanies.js';
 import { MODULES } from '../data/rules.js';
 import { componentFit,HULL_LAYOUTS } from '../data/hullTiers.js';
 import { designStats,normalizeDesign } from '../engine/ShipBuilder.js';
@@ -73,10 +74,13 @@ function delta(before,after){
     ['Hold',before.cargoTotal,after.cargoTotal],['Bunks',before.maxCrew,after.maxCrew],
     ['Fuel',before.fuelCapacity,after.fuelCapacity],['Probes',before.probeCapacity,after.probeCapacity],
     ['Missiles',before.missileCapacity,after.missileCapacity],['Drones',before.droneCapacity,after.droneCapacity],
+    ['Minimum crew',before.minCrew,after.minCrew],['Full watch',before.optimalCrew,after.optimalCrew],
+    ['Utility slots',before.utilitySlots,after.utilitySlots],['Build days',before.buildDays,after.buildDays],
     ['Racks',before.fit.racks,after.fit.racks],['Speed %',before.speed*100,after.speed*100],
     ['Fuel use %',before.fuelUse*100,after.fuelUse*100],['Damage taken %',before.damage*100,after.damage*100]
   ];
   const list=stats.filter(([,a,b])=>Math.round(a)!==Math.round(b)).map(([k,a,b])=>k+' '+num(Math.round(b-a)));
+  if(before.hasWeapons!==after.hasWeapons)list.push(after.hasWeapons?'Armed':'Unarmed');
   return list.join(' · ');
 }
 export function metrics(stats) {
@@ -90,6 +94,75 @@ export function metrics(stats) {
 function partPower(stats,slot){
   return slot==='frame'?stats.power.capacity+' output':(stats.power.draw[slot]??0)+' power';
 }
+export function swapPart(d,slot,id){
+  const next=normalizeDesign({...d,[slot]:id});
+  if(next.pattern && slot!=='frame')delete next.pattern[slot];
+  return next;
+}
+
+// A failed fit can be salvaged without changing the selected frame. Prefer
+// solutions the current yard can sell. Always let the player choose the trade.
+export function fitAlternatives(s,d) {
+  const start=designStats(d);
+  if(!designFitBlocker(d))return [];
+  const choices=[];
+  for(const slot of BAYS){
+    const fixes=[];
+    for(const [id,item] of Object.entries(COMPONENTS[slot].options)){
+      if(id===d[slot] && !d.pattern?.[slot])continue;
+      const next=swapPart(d,slot,id);
+      if(designFitBlocker(next))continue;
+      const stats=designStats(next);
+      const blocked=designYardBlocker(next,s.ship.location,s);
+      fixes.push({id,slot,label:item.name,blocked,cost:stats.price-start.price,diff:delta(start,stats)});
+    }
+    if(fixes.length)choices.push(fixes.sort((a,b)=>Number(!!a.blocked)-Number(!!b.blocked)||Math.abs(a.cost)-Math.abs(b.cost))[0]);
+  }
+  return choices.sort((a,b)=>Number(!!a.blocked)-Number(!!b.blocked)||a.cost-b.cost).slice(0,3);
+}
+
+function remedies(s,d) {
+  if(!designFitBlocker(d))return '';
+  const choices=fitAlternatives(s,d);
+  if(!choices.length)return '<p class="dock-hint">No single component swap fixes this fit. Try a larger frame or remove more than one load.</p>';
+  return '<div class="fit-fixes"><strong>One change to fit this hull</strong>'+choices.map(x=>
+    action('mount-fit',x.id,escape(x.label)+' · '+(x.cost<0?'−':'+')+money(Math.abs(x.cost))+
+      '<small>'+escape(x.diff)+'</small>'+(x.blocked?'<small class="dock-warning">'+escape(x.blocked)+'</small>':''),
+      'data-slot="'+x.slot+'" class="dock-choice"')).join('')+'</div>';
+}
+
+function drafts(ui,s,d,stats){
+  const designs=ui.dockDrafts??[];
+  const same=designs.some(item=>JSON.stringify(item.design)===JSON.stringify(d));
+  const deposit=Math.round(stats.price*SHIPYARD_RULES.orderDeposit);
+  const cash=s.company.cash-deposit;
+  const crew=COMPLEMENTS[d.frame];
+  const regular=crew && ((crew.service+crew.deck)*WATCHES.regular.pay+crew.deck*3);
+  const lots=crew && Math.ceil((crew.service+crew.deck)/MESS.perLot);
+  const quote=s.yardSupply(stats);
+  return `<div class="dock-summary">
+    <span>Named crew · ${stats.minCrew} minimum · ${stats.optimalCrew} ideal · ${stats.fit.racks} racks</span>
+    ${crew?`<span>Plus ${crew.service} hands and ${crew.deck} on deck · ${money(regular)}/day for a regular watch · ${lots} food and ${lots} water daily</span>`:''}
+    <span>${quote.days} days · ${money(deposit)} deposit · ${cash>=0?money(cash)+' cash left':money(-cash)+' short'}</span>
+    <div class="dock-tools">${action('draft-keep','','Keep draft · '+designs.length+'/3',same||designs.length>=3?'disabled':'')}
+    ${action('yard-pin-build','','Compare on jobs',s.hasShipyard(s.ship.location)&&!s.ship.travelPlan?'':'disabled')}</div>
+    ${designs.length?'<small>Drafts last until this page closes. Changes below are relative to the current build.</small>':''}
+    ${designs.map(({design,name},i)=>{
+      const later=designStats(design);
+      const lock=designYardBlocker(design,s.ship.location,s);
+      const match=JSON.stringify(design)===JSON.stringify(d);
+      const changes=BAYS.filter(k=>design[k]!==d[k]).map(k=>bayName(design,k));
+      return `<div class="kept-draft"><b>${escape(name)} · ${money(later.price)}</b>
+        ${match?'<small>Current layout</small>':`<small>${escape(delta(stats,later)||'Same capacities')}</small>
+        ${changes.length?'<small>'+escape(changes.join(' · '))+'</small>':''}`}
+        ${lock&&!match?'<small class="dock-warning">'+escape(lock)+'</small>':''}
+        <div class="dock-tools">${action('draft-open',i,'Load draft',match?'disabled':'')}
+        ${action('draft-pin',i,'Compare',s.hasShipyard(s.ship.location)&&!s.ship.travelPlan?'':'disabled')}
+        ${action('draft-forget',i,'Remove')}</div></div>`;
+    }).join('')}
+  </div>`;
+}
+
 function selector(slot,d,s,refit){
   const options=slot==='frame'?FRAMES:COMPONENTS[slot].options;
   const before=designStats(d);
@@ -97,8 +170,7 @@ function selector(slot,d,s,refit){
   return Object.entries(options).map(([id,row])=>{
     const chosen=slot==='frame'?d.frame===id:id===d[slot]&&!d.pattern?.[slot];
     const q=refit&&!chosen?s.quoteYardRefit(slot,id):null;
-    const next=normalizeDesign({...d,[slot]:id});
-    if(next.pattern&&!chosen)delete next.pattern[slot];
+    const next=chosen?d:swapPart(d,slot,id);
     const stats=designStats(next);
     const diff=stats.price-before.price;
     const power=slot==='reactor'?num(row.output)+' output':partPower(stats,slot);
@@ -126,7 +198,7 @@ export function workshop(ui,s,d,refit=false) {
   const refitKey=refit&&ui.refitSelection?.startsWith(slot+'|')?ui.refitSelection:null;
   const offer=refitKey && s.quoteYardRefit(...refitKey.split('|'));
   const cmp=offer?.stats ? delta(stats,offer.stats) : '';
-  const preview=offer?.stats?normalizeDesign({...d,[slot]:refitKey.split('|')[1]}):d;
+  const preview=offer?.stats?swapPart(d,slot,refitKey.split('|')[1]):d;
   const focusId=refit?'refit-bench':'dry-dock';
   return `<section class="dock" id="${focusId}" tabindex="-1">
     <div class="dock-preview">
@@ -139,6 +211,7 @@ export function workshop(ui,s,d,refit=false) {
        ${action('dock-redo','','Redo',ui.dockRedo?.length?'':'disabled')}
        ${action('hq-jump','dock-order','Review order ↓')}</div>`}
       ${blocker?'<p class="dock-warning">'+escape(blocker)+'</p>':''}
+      ${refit?'':remedies(s,d)+drafts(ui,s,d,stats)}
     </div>
     <div class="dock-catalog">
       <div class="dock-title"><strong>${title}</strong><small>${escape(selected)}</small></div>
@@ -159,11 +232,25 @@ export function dockCommand(ui,action,arg,target) {
   const remember=()=>{undo.push(ui.design);if(undo.length>80)undo.shift();redo.length=0;};
   const id=refit?'refit-bench':'dry-dock';
   let jump=false;
-  if(action==='inspect-bay') ui.dockBay=arg;
+  const listDrafts=ui.dockDrafts??=[];
+  if(action==='draft-keep'){
+    const design=normalizeDesign(ui.design);
+    if(listDrafts.length>=3||listDrafts.some(item=>JSON.stringify(item.design)===JSON.stringify(design)))return false;
+    listDrafts.push({design,name:ui.designName.trim()||FRAMES[design.frame].name});
+  }else if(action==='draft-open'&&listDrafts[arg]){
+    remember();ui.design=normalizeDesign(listDrafts[arg].design);jump=true;
+  }else if(action==='draft-forget'&&listDrafts[arg])listDrafts.splice(Number(arg),1);
+  else if(action==='draft-pin'&&listDrafts[arg]){
+    ui.yardPinned={...listDrafts[arg],name:'Draft · '+listDrafts[arg].name};
+    ui.yardCompareTo='pinned';
+    ui.onAction('render');
+    ui.el('yard-compare-build')?.focus();
+    return true;
+  }else if(action==='inspect-bay') ui.dockBay=arg;
   else if(action==='inspect-refit'){ ui.serviceBay=arg; ui.refitSelection=null; }
   else if(action==='dock-light')ui.dockLight=arg;
   else if(action==='mount-fit'||action==='design-part'){
-    remember();ui.dockBay=k;ui.design={...ui.design,[k]:arg};jump=action==='mount-fit';
+    remember();ui.dockBay=k;ui.design=swapPart(ui.design,k,arg);jump=action==='mount-fit';
   }else if(action==='mount-refit'){
     ui.refitSelection=k+'|'+arg;jump=true;
   }else if(action==='dock-undo'&&undo.length){redo.push(ui.design);ui.design=undo.pop();}

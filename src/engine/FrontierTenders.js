@@ -1,3 +1,4 @@
+import { reliefOrder } from './ColonyWatch.js';
 import * as Blockade from './Blockade.js';
 import { FRONTIER_TENDERS as R, PASSAGE } from '../data/frontierTenders.js';
 import { COMPANY_BY_ID, COMPANIES, COMPANY_CARRIERS } from '../data/companies.js';
@@ -210,17 +211,16 @@ export function governorSupply(s, project, path, room, note) {
   }
   // Include domestic supply flights and incoming cargo in room(). Keep
   // one posting per good and at most one new invitation per day.
-  const wanted = R.goods.filter(g => !book.active.some(t => t.good === g) && room(g) > 0)
-    .sort((a,b) => Math.min(lotLimit,room(b)) - Math.min(lotLimit,room(a)) || room(b) - room(a));
-  const good = wanted[0];
-  if (good && book.active.length < R.maxOpen && remaining() > 0) {
-    const units = Math.min(lotLimit, room(good));
+  const inbound=good=>Object.values(project.orders).reduce((sum,o)=>sum+o.manifest[good],inboundTender(project,good));
+  const wanted=reliefOrder(project,room,inbound,lotsFor);
+  if (wanted && book.active.length < R.maxOpen && remaining() > 0) {
+    const {good,units}=wanted;
     if (order('tender-post', good + ':' + units).ok) {
       book.active.at(-1).governor = true;
-      waiting.push('Requested ' + units + ' ' + name(good));
+      waiting.push((wanted.urgent?'Urgent request · ':'Requested ') + units + ' ' + name(good));
     }
   }
-  plan.status = waiting[0] ?? (!remaining() ? 'Limit reached' : book.active.length ? 'Watching deliveries' : 'No open capacity');
+  plan.status = waiting[0] ?? (!remaining() ? 'Limit reached' : book.active.length ? 'Watching deliveries' : 'Essential reserves covered');
 }
 
 function charge(s, project, t, cost, field) {

@@ -112,6 +112,7 @@ export function districtOrder(s, colony, action, value, melt, note, pay) {
   pay(model.cost);
   colony.stock.metals -= model.metals;
   colony.stock.parts -= model.parts;
+  if(colony.kit===type)colony.kit=null;
   colony.districts[id] = { type, started: s.day, ...districtState(type) };
   const message = model.label + ' under construction on ' + id + '. Ready day ' + (s.day + model.days) + '.';
   note(message);

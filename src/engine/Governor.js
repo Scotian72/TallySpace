@@ -1,4 +1,6 @@
 import { COLONY_DISTRICTS as models } from '../data/frontierColony.js';
+import { stationAction } from './FrontierStation.js';
+import { incidentAction } from './FrontierIncidents.js';
 import { STATION_RULES } from '../data/frontierStation.js';
 import { systemById } from '../data/systems.js';
 import { reserveBalance } from './CashPlan.js';
@@ -125,12 +127,42 @@ export function desk(s,p,zoning,melt){
   return {...b,choices,hold:hold(p),next:next(b,choices),slate:slate(s,p),reset:b.start+term,daily:salaries(p)};
 }
 
+// Emergency orders are independent of new construction, and may run during
+// an outage. Never commit relief to a third party on a governor's authority.
+function maintenance(s,p,note,pay) {
+  const {repairs,staff,floor}=p.cabinet;
+  if (!staff.governor || !repairs.limit) return;
+  const actor=Object.create(s);
+  actor.say=(message,ok=true)=>({message,ok});
+  const report=line=>entry(p,s.day,staff.governor.name+' · '+line,note);
+  const results=[];
+  if (p.incidents?.local) {
+    const local=incidentAction(actor,p,'local',report);
+    results.push(local.ok?'Surface breakdown resolved':local.message);
+  }
+  const cost=STATION_RULES.repair.cash;
+  if (p.station.integrity<=100-STATION_RULES.repair.points) {
+    if (repairs.spent+cost>repairs.limit) results.push('Repair limit reached');
+    else if (s.company.cash-cost<Math.max(floor,reserveBalance(s)) || p.arrears) results.push('Holding cash for operations');
+    else {
+      const answer=stationAction(actor,p,'station-repair',report,(price,field)=>{
+        if(price!==cost)throw Error('Station repair quote changed');
+        pay(price,field);
+        repairs.spent+=price;
+      });
+      results.push(answer.message);
+    }
+  }
+  repairs.status=results.join(' · ') || 'Watching for damage';
+}
+
 export function advance(s,p,melt,note,pay){
   if(!p.colony?.opened)return;
   const b=p.cabinet??=restore(p,s.day);
   if(s.day>=b.start+term){
     b.start=period(p.colony,s.day);
     b.supplies.committed=0;
+    b.repairs.spent=0;
     for(const key of departments)b.budgets[key].used=0;
   }
   for(const [key,a] of Object.entries(b.staff)){
@@ -138,11 +170,12 @@ export function advance(s,p,melt,note,pay){
     const reason=departureReason(a.person,s.day);
     if(reason){
       delete b.staff[key];
-      if(key==='governor'){b.auto=false;b.supplies.limit=0;}
+      if(key==='governor'){b.auto=false;b.supplies.limit=0;b.repairs.limit=0;}
       s.recordCrewDeparture(a.person,{name:systemById[p.port].short,location:p.port},reason);
       entry(p,s.day,a.name+' left '+offices[key].title+' · '+reason,note);
     }
   }
+  maintenance(s,p,note,pay);
   if(hold(p)||b.review>s.day)return;
   const choices=plans(s,p,null,melt);
   const key=next(b,choices);

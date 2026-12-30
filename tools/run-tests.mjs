@@ -52,7 +52,7 @@ import { armourFactor, maxStores, pointDefense, stores } from '../src/engine/Fli
 import { consumeVoyageStores } from '../src/engine/VoyageStores.js';
 import { OUTPOST_RULES } from '../src/data/frontierOutpost.js';
 import { STATION_RULES } from '../src/data/frontierStation.js';
-import { forecastSurface } from '../src/engine/FrontierColony.js';
+import { forecastSurface, reliefLift, advanceColony } from '../src/engine/FrontierColony.js';
 import { COLONY_DISTRICTS, COLONY_RULES } from '../src/data/frontierColony.js';
 import { traits as TRAIT_LIST } from '../src/data/traits.js';
 import { captainArchetypes } from '../src/data/captainArchetypes.js';
@@ -16508,7 +16508,7 @@ test('ZT9 the founders can split up for a short flight and reunite on the origin
   assert.equal(h.shoreLeave.length,0);assert.equal(h.company.crew.length,2);
 });
 
-function blockadeYear({ plant, protect, passage, repairs = true, cash = 2000000, seed }) {
+function blockadeYear({ plant, protect, passage, delegated = false, repairs = true, cash = 2000000, seed }) {
   let g = matureSluice();
   if (seed) g.rng.seed = g.rng.state = seed;
   g.company.cash = cash;
@@ -16518,6 +16518,10 @@ function blockadeYear({ plant, protect, passage, repairs = true, cash = 2000000,
   assert.ok(act('blockade-drill').ok);
   if (plant) assert.ok(act('industry','fuelPlant').ok);
   if (protect) assert.ok(act('protect-stores').ok);
+  if (delegated) {
+    assert.ok(act('council','hire:governor:1').ok);
+    assert.ok(act('council','repairs:4500').ok);
+  }
   if (passage) {
     assert.ok(act('tender-fund',15000).ok);
     assert.ok(act('tender-post','parts:6').ok);
@@ -16567,6 +16571,133 @@ function blockadeYear({ plant, protect, passage, repairs = true, cash = 2000000,
 if (process.env.BLOCKADE_SWEEP) test('ZL7 twelve different incident sequences under the same sealed watch', () => {
   const runs = Array.from({length:12}, (_,i) => blockadeYear({plant:true, protect:true, seed:4701+i}));
   assert.ok(runs.every(r => r.days === 365));
+});
+
+import { lockerIcon } from '../src/ui/LockerArt.js';
+import { EQUIPMENT as locker48 } from '../src/data/fieldEquipment.js';
+import { smallCraftProfile as fighter48 } from '../src/ui/art.js';
+import { targetStock as demand48 } from '../src/engine/FrontierColony.js';
+import { reliefOrder as choose48 } from '../src/engine/ColonyWatch.js';
+
+test('LR4 a build request raises the local-first targets until canceled or construction starts',()=>{
+  let g=gridColony();
+  const p=()=>g.outposts.project, c=()=>p().colony;
+  const kit=type=>g.outpostAction('colony-kit',type);
+  if(!c().localFirst)assert.ok(g.outpostAction('colony-local-first').ok);
+  const price=g.company.cash;
+  assert.ok(!kit('__proto__').ok);
+  assert.ok(kit('farm').ok);
+  assert.equal(g.company.cash,price);
+  assert.equal(demand48(c(),'parts'),7);
+  assert.equal(demand48(c(),'metals'),10);
+  g=roundTrip(g);
+  assert.equal(c().kit,'farm');
+  assert.ok(kit('cancel').ok);
+  assert.equal(demand48(c(),'metals'),3);
+  assert.ok(kit('farm').ok);
+  Object.assign(c().stock,{metals:16,parts:14});
+  assert.ok(g.outpostAction('colony-district','B1:farm').ok);
+  assert.equal(c().kit,null);
+  assert.equal(c().stock.parts,9);
+  assert.deepEqual(fleetInvariants(g),[]);
+});
+
+test('LR5 emergency medicine outranks a large metal order, and confirmed deliveries count once',()=>{
+  const g=gridColony(),p=g.outposts.project;
+  Object.assign(p.stores,{food:40,water:38,medicine:0,parts:20,metals:0});
+  Object.assign(p.colony.stock,{food:40,water:40,medicine:0,parts:14,metals:0});
+  p.colony.kit='water';
+  const choose=n=>choose48(p,()=>30,k=>k==='medicine'?n:0,()=>[24,6,12]);
+  assert.equal(choose(0).good,'medicine');
+  assert.equal(choose(12).good,'metals');
+  assert.equal(choose(12).units,24);
+  const saved=g.toSave();
+  const view=g.getOutpostView().active.supplyWatch;
+  assert.equal(view[0].dock,0);
+  assert.deepEqual({...g.toSave(),savedAt:saved.savedAt},saved);
+});
+
+test('LR6 the kit and freight sprites are distinct and the two small craft show damage',()=>{
+  const ids=[...Object.keys(locker48),'water','fuel','parts','food','medicine','metals'];
+  const drawings=ids.map(lockerIcon);
+  assert.ok(drawings.every(markup=>markup.includes('crispEdges')));
+  assert.equal(new Set(drawings).size,ids.length);
+  const flight=['flint','gull'].flatMap(id=>[100,24].map(n=>fighter48({id},'Deck',n)));
+  assert.equal(new Set(flight).size,4);
+  assert.ok(flight.every(html=>html.includes('data:image/png')));
+});
+
+test('LR7 a recall quote matches fuel and touchdown day after a saved sortie',()=>{
+  const {game:g,posts}=newCarrierGame();
+  const act=staffCarrier(g,posts);
+  assert.ok(act('buy-craft','flint').ok);
+  finishCraftOrders(g);
+  assert.ok(act('craft-seat','RC-1','pilot',posts[2]).ok);
+  assert.ok(act('wing-launch','RC-1','screen','hollow-drift').ok);
+  play(g,1);
+  const w=g.getFlightDeckView().capital.craft['RC-1'];
+  assert.equal(w.recallFuel-w.surplus,w.burn);
+  assert.ok(act('wing-control','RC-1','recall').ok);
+  const copy=roundTrip(g);
+  play(copy,w.recallDay-copy.day);
+  const deck=copy.getFlightDeckView();
+  assert.equal(deck.capital.airborne,0);
+  assert.equal(deck.craft[0].fuel,w.recallFuel);
+  assert.equal(deck.craft[0].manifest[0].name,posts[2]);
+});
+
+test('LR1 a protected settlement can restart a hungry depot, with real stock and fuel',()=>{
+  const g=matureSluice(), p=g.outposts.project, c=p.colony;
+  const caps={food:68,water:62,parts:39,metals:76,medicine:20,fuel:38};
+  Object.assign(p,{online:false,arrears:0,orders:{},protectStores:true});
+  Object.assign(p.stores,{food:0,water:0,parts:9,medicine:6,fuel:7});
+  Object.assign(c.stock,{food:46,water:46,medicine:10,parts:8});
+  c.nextShuttle=g.day;
+  p.station.integrity=100;
+  const expected=reliefLift(p,g.day,caps);
+  assert.deepEqual(expected,{food:18,water:6});
+  const isolated=structuredClone(p);
+  for (const fault of [()=>p.protectStores=false,()=>p.stores.fuel=3,()=>p.arrears=99,
+    ()=>p.station.integrity=54,()=>c.nextShuttle++,()=>Object.assign(c.stock,{food:20,water:20})]) {
+    fault();
+    assert.deepEqual(reliefLift(p,g.day,caps),{});
+    Object.assign(p,structuredClone(isolated));
+    Object.assign(c,p.colony); p.colony=c;
+  }
+  const ore=c.ore;
+  advanceColony(g,p,()=>{},caps);
+  assert.deepEqual([p.stores.food,p.stores.water,p.stores.fuel,c.ore,c.nextShuttle],[18,6,6,ore,g.day+2]);
+  assert.deepEqual(reliefLift(p,g.day,caps),{});
+});
+
+test('LR2 the governor can repair a sealed colony without manual orders or import deliveries',()=>{
+  const r=blockadeYear({plant:true,protect:true,delegated:true,repairs:false});
+  assert.deepEqual([r.days,r.residents,r.health,r.shortages,r.fixes],[365,40,100,0,0]);
+});
+
+test('LR3 maintenance authorization respects appointment, budget, cash floor and recall',()=>{
+  let g=matureSluice();
+  const decide=value=>g.outpostAction('council',value).ok;
+  const p=()=>g.outposts.project;
+  assert.equal(decide('repairs:1800'),false);
+  assert.ok(decide('hire:governor:1'));
+  assert.equal(decide('repairs:9001'),false);
+  assert.ok(decide('repairs:1800'));
+  assert.ok(decide('floor:250000'));
+  g.company.cash=190000;
+  const damage=()=>{p().station.integrity=50;p().stores.parts=18;};
+  damage(); play(g,1);
+  assert.equal(p().cabinet.repairs.spent,0);
+  g.company.cash=600000;
+  for(let i=0;i<2;i++){damage();play(g,1);}
+  assert.equal(p().cabinet.repairs.spent,1800);
+  assert.ok(decide('repairs:0')&&decide('repairs:1800'));
+  g=roundTrip(g);
+  damage();play(g,1);
+  assert.equal(p().station.integrity,50);
+  assert.equal(p().cabinet.repairs.spent,1800);
+  assert.ok(decide('release:governor'));
+  assert.equal(p().cabinet.repairs.limit,0);
 });
 
 test('ZL1 a prepared, maintained colony holds through a sealed year and repeated reloads', () => {
@@ -19949,6 +20080,41 @@ test('DK3 fitting previews leave a real ship, pending work, cash and campaign ra
   assert.match(systems48(s.ship),/Fitted systems/);
   assert.deepEqual({...s.toSave(),savedAt:before.savedAt},before);
 });
+import { fitAlternatives, swapPart } from '../src/ui/Drydock.js';
+import { designFitBlocker as bad48 } from '../src/engine/Shipyard.js';
+
+test('DK5 try every single-slot swap on each base frame and verify that every suggested alternative fits',()=>{
+  const s=newTestGame();
+  const state=s.toSave();
+  let count=0, invalid=0, fixed=0;
+  const seen=new Set();
+  for (const frame of Object.keys(FRAMES)) {
+    const base=normalize48({frame});
+    for(const k of bays48)for(const part of Object.keys(spec48[k].options)){
+      const d=swapPart(base,k,part),stats=designStats(d);
+      assert.equal(d[k],part);
+      assert.equal(d.frame,frame);
+      assert.ok([stats.price,stats.cargoTotal,stats.fit.used,stats.power.margin,stats.buildDays].every(Number.isFinite));
+      count++;
+      if(seen.has(JSON.stringify(d)))continue;
+      seen.add(JSON.stringify(d));
+      if(!bad48(d))continue;
+      invalid++;
+      const changes=fitAlternatives(s,d);
+      if(changes.length)fixed++;
+      for(const q of changes){
+        const after=swapPart(d,q.slot,q.id);
+        assert.equal(bad48(after),null);
+        assert.equal(designPrice(after)-stats.price,q.cost);
+        assert.doesNotMatch(q.diff,/NaN|undefined/);
+      }
+    }
+  }
+  if(process.env.DOCK_REPORT)console.log('Bench',JSON.stringify({count,unique:seen.size,invalid,fixed}));
+  assert.ok(count>1000 && invalid>0 && fixed>0);
+  assert.deepEqual({...s.toSave(),savedAt:state.savedAt},state);
+});
+
 test('DK4 portrait detail remains stable through renaming and changes with assignment',()=>{
   const c={name:'Quinn',species:'human',appearance:{seed:12345,species:'human',version:1}};
   const before=avatar(c);

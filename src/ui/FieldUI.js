@@ -6,14 +6,7 @@ import { formatTallies as money } from '../currency.js';
 import { systemById } from '../data/systems.js';
 import { avatar } from './art.js';
 
-const glyphs = {
-  slate: '<path d="M6 3h13v18H6zM9 6h7M9 10h3m2 0h2M9 14h7M9 18h4"/>',
-  sight: '<circle cx="12" cy="12" r="8"/><path d="M12 1v6m0 10v6M1 12h6m10 0h6m-9-4-1 5-5 3 3-6z"/>',
-  meter: '<path d="M4 5h16v14H4zM6 13h2l2-5 3 8 2-5 1 2h2M8 2v3m4-3v3m4-3v3M8 19v3m4-3v3m4-3v3"/>',
-  visor: '<path d="M2 9l3-4h14l3 4-2 9h-5l-3-3-3 3H4zM6 10h12m-4 3h4"/>',
-  suit: '<path d="M8 3l1 4h6l1-4 5 3-3 6v9H6v-9L3 6zM6 12h12m-6-5v14M7 16h10"/>'
-};
-const badge = item => `<svg aria-hidden="true" viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round">${glyphs[item.icon]}</svg>`;
+import { lockerIcon } from './LockerArt.js';
 const effect = item => item.skill ? DISCIPLINES[item.skill] + ' +' + item.bonus + (item.penalty ? ' · ' + DISCIPLINES[item.penalty] + ' −4' : '')
   : [['injury','injury days'],['fatigue','fatigue gain']].filter(([key])=>item[key])
     .map(([key,name])=>(item[key] > 1 ? '+' : '−') + Math.round(Math.abs(1-item[key])*100) + '% ' + name).join(' · ');
@@ -51,7 +44,7 @@ export function fieldPanel(s, esc) {
     ${at===port ? action('collect|all','Collect at berth',blocked) : ' · Dock here to collect'}</p>`).join('');
   const items = Object.entries(EQUIPMENT).filter(([id,item])=>item.price || locker[id]).map(([id,item])=>{
     const q = storeQuote(s,id);
-    return `<article class="field-item ${item.price ? '' : 'field-rare'}">${badge(item)}
+    return `<article class="field-item ${item.price ? '' : 'field-rare'}">${lockerIcon(id)}
       <div><b>${item.name}</b><small>${item.price ? item.slot : 'Rare '+item.slot} · ${locker[id] ?? 0} in stock</small></div>
       <span>${effect(item)}</span><div class="controls">
       ${item.price ? action('buy|'+id,'Buy · '+money(item.price), blocked || q.buy) : ''}
@@ -80,7 +73,7 @@ export function personalEquipment(s,p,index,entry,esc) {
       return before === after ? [] : [name+' '+before+' → '+after];
     });
     const verb = worn ? 'Return' : p.equipment?.[item.slot] ? 'Swap' : 'Equip';
-    return `<div class="field-choice"><b>${item.name}</b><small>${effect(item)}</small>
+    return `<div class="field-choice"><b>${lockerIcon(id)}${item.name}</b><small>${effect(item)}</small>
     ${changes.length ? '<small>After '+verb.toLowerCase()+' · '+changes.join(' · ')+'</small>' : ''}
     ${action([worn?'return':'issue',id,roster,index].join('|'),verb+' '+item.slot,issue)}</div>`;
   }).join('');

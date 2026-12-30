@@ -888,7 +888,13 @@ export default class AutoplayBot {
     }
     if (!active.started && !active.buildBlocker) this.act('OUTPOST_BUILD', s.outpostAction('start'));
     const ready = active.ships.find(({ blocker }) => !blocker);
-    const suppliers = this.exerciseColony && active.station?.opened ? 3 : this.exerciseStation ? 2 : 1;
+    const contracting=this.exerciseColonyTrade && active.colony?.opened && active.council?.staff.governor && active.council.supplies.limit;
+    const suppliers = contracting ? (active.stores.fuel + active.inbound.fuel < 10 ? 1 : 0)
+      : this.exerciseColony && active.station?.opened ? 3 : this.exerciseStation ? 2 : 1;
+    if(contracting && !suppliers){
+      for(const e of active.ships)if(e.order?.duty==='supply'&&!e.order.stop&&!e.order.tender)
+        this.act('RELEASE_SUPPLIER',s.outpostAction('recall',e.id));
+    }
     if (ready && active.supplierCount < suppliers) this.act('OUTPOST_ASSIGN', s.outpostAction('assign', ready.id));
     if (!this.exerciseStation || !active.station) return;
     const station = active.station;
@@ -916,12 +922,29 @@ export default class AutoplayBot {
         return;
       }
       if (!active.commerce.opened) this.act('COLONY_TRADE', s.outpostAction('trade-agreement'));
-      for (const [id, type] of [['B1', 'farm'], ['A1', 'water'], ['B2', 'farm'], ['A2', 'water']]) {
-        const plot = colony.zoning.plots.find((item) => item.id === id);
-        if (plot.options.some((model) => model.type === type && !model.blocker)) {
-          this.act('COLONY_DISTRICT', s.outpostAction('colony-district', id + ':' + type));
-          break;
-        }
+      if (!active.protectStores) this.act('PROTECT_STORES',s.outpostAction('protect-stores'));
+      if(colony.quarry)this.act('CONSERVE_PARTS',s.outpostAction('colony-quarry'));
+      const chief=active.council?.slate.find(x=>x.key==='governor')?.applicants?.[0];
+      if(!active.council?.staff.governor && chief && s.company.cash>5000)
+        this.act('GOVERNOR',s.outpostAction('council','hire:governor:0'));
+      if(active.council?.staff.governor && !active.council.supplies.limit){
+        for(const rule of ['supplies:30000','floor:10000','repairs:1800'])
+          this.act('MANDATE',s.outpostAction('council',rule));
+      }
+      if (active.incidents?.active.some(item=>item.slot==='local' && !item.reason))
+        this.act('LOCAL_REPAIR',s.outpostAction('resolve-incident','local'));
+      const order = colony.profile.melt ? [['A1','water'],['B1','farm'],['B2','farm'],['A2','water']]
+        : [['B1','farm'],['A1','recycler'],['B2','farm'],['A2','recycler']];
+      // Reserve the next project's materials instead of stripping the depot to
+      // fill the surface warehouse. Wait for a working water supply first.
+      for (const [id,type] of order) {
+        const plot=colony.zoning.plots.find(item=>item.id===id);
+        if(!plot || plot.type!=='empty')continue;
+        const model=plot.options.find(model=>model.type===type);
+        if(!model)continue;
+        if(!model.blocker)this.act('COLONY_DISTRICT',s.outpostAction('colony-district',id+':'+type));
+        else if(colony.kit!==type)this.act('COLONY_KIT',s.outpostAction('colony-kit',type));
+        break;
       }
     }
   }

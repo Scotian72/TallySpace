@@ -1,3 +1,4 @@
+import { supplyWatch } from './ColonyWatch.js';
 import * as Blockade from './Blockade.js';
 import { cancelLostHaul } from './ShipmentLoss.js';
 import { businessCycle } from './BusinessCycle.js';
@@ -191,7 +192,7 @@ function missing(project, good, restock = false, tender = null) {
   const inbound = Object.values(project.orders).reduce((count, order) => count + order.manifest[good], Tenders.inboundTender(project, good, tender));
   const useLocal = project.commerce?.enabled && (project.colony.isolation || project.colony.localFirst);
   const depot = restock && useLocal ? FRONTIER_COMMERCE.orbitalOrders : depotTargets(project);
-  const desired = restock && project.colony ? depot[good] + Colony.orbitalOrder(project, good) : targets(project)[good];
+  const desired = restock && project.colony ? Math.max(lifeFloor(project,good),depot[good]) + Colony.orbitalOrder(project, good) : targets(project)[good];
   return Math.max(0, desired - project.stores[good] - inbound);
 }
 
@@ -777,7 +778,7 @@ function advanceProject(s, project) {
   Incidents.advanceIncidents(s, project, (line) => note(s, project, line));
   Colony.advanceColony(s, project, (line) => note(s, project, line), caps);
   if(project.colony?.opened)Governor.advance(s,project,Colony.profile(project).melt,
-    line=>note(s,project,line),cost=>pay(s,project,cost));
+    line=>note(s,project,line),(cost,field)=>pay(s,project,cost,field));
   if(project.cabinet?.supplies.limit) Tenders.governorSupply(s,project,shipRoute(project.port),
     good=>missing(project,good),line=>note(s,project,line));
 }
@@ -832,6 +833,7 @@ export function outpostView(s) {
     accounts: Accounts.accountsView(project, s.day), commerce: Commerce.commerceView(project, path[0]),
     blockade: Blockade.view(s,project,Blockade.closed(s,project) ? Tenders.tradingPartners(s,project,path) : []),
     tenders: tenderBoard,
+    supplyWatch: supplyWatch(project,good=>localFreightIncoming(project,good)+(project.networkInbound?.[good]??0)),
     incidents: Incidents.incidentView(project), industry: Industry.industryView(s, project, targets(project)),
     canDeliver: goods.filter((good) => missing(project, good) && (good === 'fuel' ? s.uncharted.reserve >= R.fuelPerDrum : s.market.hold[good]?.qty > 0)),
     station: Station.stationView(s, project), colony, council:colony?.opened && project.cabinet?Governor.desk(s,project,colony.zoning,colony.profile.melt):null, supplierCount: ordersOf(project, 'supply'),
