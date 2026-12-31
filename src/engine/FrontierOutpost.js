@@ -550,7 +550,15 @@ function loadAndLeave(s, project, entry, order, path) {
     manifest[good] += quantity;
     stockUsed[good] = (stockUsed[good] ?? 0) + quantity;
   }
-  const usefulLoad = Math.min(tender || project.haul ? 1 : 12, outstanding);
+  // A half-empty relief ship can eat more than it delivers. Let stock recover
+  // for the next laden sailing instead of stripping the staging market.
+  const works = project.colony?.construction || project.colony?.growRoom;
+  if (works && !guard && !tender && !canPickup &&
+      orderNeeds.food >= 10 && manifest.food < 10 && project.stores.food <= 12)
+    return 'Conserving crew provisions until the staging market can ship ten food.';
+  const consolidate = works && project.online && !tender && !canPickup &&
+    !Object.entries({food:10,water:9,parts:4,medicine:2,fuel:5}).some(([k,floor])=>orderNeeds[k] && project.stores[k]<=floor);
+  const usefulLoad = Math.min(tender || project.haul ? 1 : consolidate ? Math.min(hold,36) : 12, outstanding);
   if (!guard && total(manifest) < usefulLoad && !canPickup) return `Waiting for stock or budget to load at least ${usefulLoad} cargo units.`;
   const expense = purchases.reduce((sum, item) => sum + item.paid, rationCost);
   const baseline = laneDays(systemById[depot], systemById[path[1]]);
@@ -791,7 +799,8 @@ function advanceProject(s, project) {
   if (before !== project.online) note(s, project, project.online ? 'The depot watch is operating.' : 'The depot is on standby. Check supplies and maintenance funds.');
   Industry.advanceIndustry(s, project, caps, (line) => note(s, project, line));
   Incidents.advanceIncidents(s, project, (line) => note(s, project, line));
-  Colony.advanceColony(s, project, (line) => note(s, project, line), caps);
+  Colony.advanceColony(s, project, (line) => note(s, project, line), caps,
+    Station.constructionWatch(s, project), cost => pay(s, project, cost));
   if(project.colony?.opened)Governor.advance(s,project,Colony.profile(project).melt,
     line=>note(s,project,line),(cost,field)=>pay(s,project,cost,field),good=>missing(project,good));
   if(project.cabinet?.supplies.limit) Tenders.governorSupply(s,project,shipRoute(project.port),
@@ -840,7 +849,7 @@ export function outpostView(s) {
     for (const tender of tenderBoard.active) if (tender.phase === 'open')
       tender.ownQuotes = available.map((entry) => quoteTenderShip(s, project, entry, tender, path));
   }
-  const colony=Colony.colonyView(s,project);
+  const colony=Colony.colonyView(s,project,Station.constructionWatch(s,project));
   return { sites, owned, filing: R.filing, active: { ...project, name: siteAt(project.port).sites[project.port].name,
     path, assembly: R.assembly, upkeep: Station.stationUpkeep(project), cycle: R.cycle, buildDays: R.buildDays, target: targets(project),
     inbound: Object.fromEntries(goods.map((good) => [good, Object.values(project.orders).reduce((sum, order) => sum + order.manifest[good], Tenders.inboundTender(project, good))])),

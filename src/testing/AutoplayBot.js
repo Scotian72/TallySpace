@@ -982,7 +982,7 @@ export default class AutoplayBot {
     if (!this.exerciseColony || !active.colony) return;
     const colony = active.colony;
     if (colony.canPlan) this.act('COLONY_PLAN', s.outpostAction('colony-plan'));
-    else if (!colony.started && !colony.readyToBuild) this.act('COLONY_ASSEMBLE', s.outpostAction('colony-build'));
+    else if (!colony.started && !colony.readyToBuild) this.act('COLONY_ASSEMBLE', s.outpostAction('colony-build',colony.programme?.quote.deposit));
     else if (!colony.opened && !colony.landingBlocker) this.act('COLONY_LAND', s.outpostAction('colony-land'));
     else if (colony.opened && !colony.exportEnabled) this.act('COLONY_EXPORT', s.outpostAction('colony-export'));
     if(colony.ecology&&colony.population&&s.company.cash>6000){

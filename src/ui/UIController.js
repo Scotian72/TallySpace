@@ -3665,6 +3665,7 @@ export default class UIController {
         <h3>Orbital crew · ${station.staff}/48 · ${station.morale}% morale</h3>
         <p>Weekly payroll ${money(station.payroll.gross)} · local tax ${money(station.payroll.withheld)} · total station upkeep ${money(station.payroll.weekly)}</p>
         <p class="subtext">48 workers sign on at opening. The shop needs 36 on duty. Outages and unpopular laws drive resignations.</p>
+        ${active.colony?.programme ? control('station-relief',station.reliefWatch ? 'End paid relief' : 'Fund relief shifts · +7 GT per worker/week') : ''}
         ${station.payroll.vacancies ? control('station-staff', 'Hire ' + station.payroll.vacancies + ' volunteers · ' + money(station.payroll.signing), station.morale <= 30 ? 'Restore morale above 30%' : null) : ''}
         <p>Visiting carriers · ${station.visits??0} services · ${money(station.visitIncome??0)} earned</p>
         <p class="subtext">Each visit uses two finished parts. Keep the workshop online with 36 staff and 55% integrity. Powers with standing 45 or higher can pay for service when they win work.</p>
@@ -3684,10 +3685,38 @@ export default class UIController {
     </section>`;
   }
 
+  settlementContract(colony, control) {
+    const w = colony.programme;
+    const q = w.quote;
+    const paid = q ? q.paid : w.paid;
+    const manifest = w.load && Object.entries(w.load).map(([id,need]) => {
+      const count = colony.materials[id] ?? colony.stock[id];
+      return `<span class="tag ${count < need ? 'warning' : ''}">${esc(GOODS[id].short)} ${count}/${need}</span>`;
+    }).join('');
+    return `<div class="watch-bids settlement-contract" aria-label="Settlement contract">
+      <strong>${esc(w.phase)}</strong>
+      <div>${w.days} / ${w.duration} working days</div>
+      <progress max="${w.duration}" value="${w.days}" aria-label="Habitat construction"></progress>
+      <small>${w.suppliers} supply ship${w.suppliers===1?'':'s'} · ${w.guards} guard${w.guards===1?'':'s'} · ${w.sections} sections of ${w.interval} days each</small>
+      <small>Site operating net over ${w.coverage.days} days, before construction · ${money(w.coverage.site)}<br>
+        Last 28 days for ${w.coverage.count} ships currently off site · ${money(w.coverage.net)} excluding the flagship</small>
+      ${w.coverage.net + Math.min(0,w.coverage.site) < w.fee && paid < w.sections ? '<small class="warning">Recent earnings may fall short of site costs and a section payment. Check your cash reserve.</small>' : ''}
+      ${q ? `<p>Plan for ten ships. Keep your flagship free, put three ships on supply and one on watch, and keep five earning away from the site.</p>
+        <strong>${q.earners.length} qualifying earners · ${money(q.deposit)} due now</strong>
+        <small>${q.earners.length ? esc(q.earners.join(', ')) + '. ' : ''}Each of the first five ships averaging at least ${money(250)} net per day over 56–90 days defers seven payments. Keep ${money(q.runway)} for 28 days of operating bills.</small>`
+        : `<strong>${paid} of ${w.sections} sections paid · ${money((w.sections-paid)*w.fee)} left</strong>
+          ${w.hold ? `<p class="warning">${esc(w.hold)}</p>` : `<small>At least ${w.duration-w.days} working days left.</small>`}`}
+      <small>${money(w.sections*w.fee)} total construction fee, plus freight and running costs. ${paid<w.sections ? `Unpaid sections automatically cost ${money(w.fee)} each when work starts on them.` : 'Fully prepaid at signing.'}</small>
+      ${manifest ? `<strong>${q?'First':'Next'} delivery and landing reserve</strong><div class="contract-reqs">${manifest}</div>` : ''}
+      <small>The grow room saves one food per station day using one extra water and a weekly part when stocks allow. Keep 24 orbital workers on duty and guards ready during raid warnings.</small>
+      ${!q ? control('colony-construction|'+(w.paused?'resume':'pause'), w.paused?'Resume construction':'Pause work and payments') : ''}
+    </div>`;
+  }
+
   frontierColonyPanel(active, control, s) {
     const colony = active.colony;
     if (!colony) return '';
-    if (colony.canPlan) return `<div class="controls">${control('colony-plan', 'Plan surface colony')}</div>`;
+    if (colony.canPlan) return `${colony.long ? '<p>Surface settlement is a long-term project for roughly ten ships. Plan supply runs, station defence and separate earning crews. Filing starts deliveries but commits no building fees.</p>' : ''}<div class="controls">${control('colony-plan', 'Plan surface colony')}</div>`;
     const { bills, profile, stock } = colony;
     const migration=populationReview(s.day,colony,active.online);
     const goods = (values) => Object.entries(values).map(([good, quantity]) => `${quantity} ${GOODS[good].short.toLowerCase()}`).join(', ');
@@ -3695,6 +3724,7 @@ export default class UIController {
     return `<section class="contact-dispatch" aria-label="Surface colony">
       <h3>${esc(active.name)} surface colony</h3>
       ${colonyHorizon(active.name, colony)}
+      ${colony.growRoom ? '<p class="subtext">Orbital grow room installed. With spare water and parts, the station grows one daily ration.</p>' : ''}
       ${colony.permit ? `<p class="subtext">Orbital demonstration ${colony.permit.operatingDays}/${colony.permit.target} operating days. ${colony.permit.blocker ? esc(colony.permit.blocker) : 'Settlement clearance is available.'}</p>` : ''}
       ${colony.opened ? `<p>${colony.population}/${colony.capacity} residents · Health ${colony.health}% · Habitat ${colony.habitat}%</p>
         <div id="resident-review" tabindex="-1" class="watch-bids"><strong class="${migration.atRisk?'bad':''}">${stamp('crew')}Resident review · day ${migration.next}</strong>
@@ -3703,12 +3733,13 @@ export default class UIController {
           ${migration.warnings.map(message=>'<small>'+esc(message)+'</small>').join('')}
         </div>
         <p class="subtext">Residents use ${colony.daily} food and ${colony.daily} water daily and ${Math.ceil(colony.population / 18)} medicine every three days. Habitat crews use one part and one metal per week. Company upkeep is ${money(bills.upkeep)} per week.</p>${shortage}`
+        : colony.programme ? this.settlementContract(colony,control)
         : !colony.started ? `<p>Reserved for the habitat · ${Object.entries(bills.build).map(([good, count]) => `${colony.materials[good]}/${count} ${GOODS[good].short.toLowerCase()}`).join(' · ')}</p>`
           : `<p>${colony.built ? 'Habitat ready for the founding party.' : `Habitat assembly through day ${colony.started + bills.buildDays}.`}</p>`}
       <p class="subtext">${profile.melt ? `Surface ice can supply ${profile.melt} water per day.` : 'The survey found no workable ice. All water comes from orbit.'} Shuttles move up to ${bills.shuttle.cargo} supply units per trip. ${esc(colony.transfers)}</p>
       <div class="contract-reqs" aria-label="Surface inventory">${Object.entries(stock).map(([good, count]) =>
         `<span class="tag">${esc(GOODS[good].short)} ${count} surface · ${active.stores[good]} orbit${active.inbound[good] ? ` · ${active.inbound[good]} inbound` : ''}</span>`).join('')}</div>
-      ${!colony.started ? `<div class="controls">${control('colony-build', `Authorize habitat assembly · ${money(bills.assembly)} · ${bills.buildDays} days`, colony.readyToBuild)}</div>
+      ${!colony.started ? `<div class="controls">${colony.programme ? control('colony-build|'+colony.programme.quote.deposit, 'Sign and pay '+money(colony.programme.quote.deposit), colony.readyToBuild) : control('colony-build', `Authorize habitat assembly · ${money(bills.assembly)} · ${bills.buildDays} days`, colony.readyToBuild)}</div>
         ${colony.readyToBuild ? `<p class="subtext">${esc(colony.readyToBuild)}</p>` : ''}` : ''}
       ${colony.landing ? `<p>${colony.landing.people} settlers booked · scheduled day ${colony.landing.eta}${colony.landingWaiting ? ' · waiting for clearance or stores' : ''}.</p>`
         : colony.built && colony.population < colony.capacity ? `<div class="controls">${control('colony-land', `${colony.opened ? 'Invite another landing party' : 'Book the founding party'} · ${money(bills.landing.cost)} · ${bills.landing.days} days`, colony.landingBlocker)}</div>

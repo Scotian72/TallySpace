@@ -1,3 +1,4 @@
+import * as Works from './SettlementWorks.js';
 import * as Ecology from './Ecology.js';
 import * as Planet from './PlanetWorks.js';
 import * as Civic from './CivicLife.js';
@@ -53,7 +54,9 @@ export function loadColony(s, project, saved) {
   colony.lastWaterUse = bounded(saved.lastWaterUse, Math.ceil(colony.population / 9));
   colony.health = colony.population ? bounded(saved.health, 100) : 0;
   colony.habitat = colony.built ? bounded(saved.habitat, 100) : 100;
-  colony.materials = colony.started ? inventory(R.build) : inventory(R.build, saved.materials);
+  Works.restoreWorks(colony, saved.construction, s.day);
+  if (colony.built && saved.growRoom === true) colony.growRoom = true;
+  colony.materials = colony.started && !colony.construction ? inventory(R.build) : inventory(R.build, saved.materials);
   colony.stock = inventory(R.surface, saved.stock);
   colony.packed = inventory(TRADE.surface, saved.packed);
   colony.nextShuttle = day(saved.nextShuttle, s.day + R.shuttle.days) ?? s.day;
@@ -111,6 +114,11 @@ export function targetStock(colony, good, relief = 0) {
     const kit = ['parts','metals'].includes(good) && colony.kit ? buildings[colony.kit][good]+2 : 0;
     return Math.min(R.surface[good], Math.max(kit, buffers[good], relief + (relief ? 3 : 0)));
   }
+  if (colony.construction) {
+    const lot = Works.needsLot(colony.construction);
+    if (R.build[good]) return lot ? R.build[good] - colony.materials[good] : 0;
+    return (R.landing[good] ?? 0) + (lot ? Works.crewStores[good] ?? 0 : 0);
+  }
   const ready = R.landing[good] ?? 0;
   const build = colony.started ? 0 : (R.build[good] ?? 0) - (colony.materials[good] ?? 0);
   return ready + build;
@@ -130,11 +138,21 @@ export function freightQuotas(project) {
     ...(colony.shortages.includes('medicine') ? { medicine: 6 } : {}) };
 }
 
-function assemblyBlocker(s, project) {
+function assemblyBlocker(s, project, quote) {
   const colony = project.colony;
   if (colony.started) return 'Habitat assembly has already started.';
+  if (colony.construction) {
+    const permit = settlementPermit(s, project);
+    if (permit) return permit;
+    if (Works.staffHold(project)) return Works.staffHold(project);
+  }
   if (!depotReady(project)) return 'The orbital station must be operating to oversee assembly.';
   if (needs(colony.materials, R.build).length) return 'Send the remaining building materials down to the surface.';
+  if (colony.construction) {
+    if (Object.keys(Works.crewStores).some(k => colony.stock[k] < targetStock(colony,k)))
+      return 'Send down food, water and medicine for the builders and landing reserve.';
+    return Works.financeBlocker(s, quote);
+  }
   if (s.company.cash - R.assembly < reserveBalance(s)) return 'Assembly would draw on the company operating reserve.';
   return null;
 }
@@ -144,6 +162,7 @@ function landingBlocker(s, project) {
   if (!colony.built) return 'Complete the surface habitat first.';
   const permit = settlementPermit(s, project);
   if (permit) return permit;
+  if (!colony.opened && colony.growRoom && Works.staffHold(project)) return Works.staffHold(project);
   if (colony.opened && colony.arrivals === 'closed') return 'Reopen immigration to book a landing.';
   if (colony.landing) return 'A landing flight is already booked.';
   if (project.incidents?.local?.kind === 'habitat') return 'Repair the habitat pressure system before booking a landing.';
@@ -161,14 +180,29 @@ export function colonyAction(s, project, action, value, note, pay) {
   const colony = project.colony;
   if (action === 'colony-plan' && !colony && project.station?.opened) {
     project.colony = fresh(s);
+    if (s.campaignPace === 'long') project.colony.construction = Works.newWorks();
     note('Surface colony plan filed. The orbital shuttle will carry down the first materials.');
     return s.say('Colony plan registered. Assign frontier suppliers to fill the orbital warehouse.');
   }
   if (!colony) return s.say('Open the orbital station and plan its surface colony first.', false);
   if (['colony-arrivals', 'colony-tax', 'colony-charter'].includes(action)) return Civic.legislate(s, colony, action.slice(7), value, note);
+  if (action === 'colony-construction' && colony.construction && colony.started && ['pause','resume'].includes(value)) {
+    colony.construction.paused = value === 'pause';
+    return s.say(colony.construction.paused ? 'Construction and payments paused. Supply orders stay in force.' : 'Construction resumed.');
+  }
   if (action === 'colony-build') {
-    const blocker = assemblyBlocker(s, project);
+    const quote = colony.construction ? Works.quote(s) : null;
+    const blocker = assemblyBlocker(s, project, quote);
     if (blocker) return s.say(blocker, false);
+    if (quote) {
+      if (value && Number(value) !== quote.deposit) return s.say('The deposit changed. Review the new contract.',false);
+      pay(quote.deposit);
+      colony.started = s.day;
+      colony.construction.paid = quote.paid;
+      Works.consume(colony);
+      note(`Surface contract signed. ${quote.paid} sections prepaid.`);
+      return s.say('Construction started. Keep the station running and supply each section.');
+    }
     pay(R.assembly);
     colony.started = s.day;
     colony.materials = inventory(R.build);
@@ -304,12 +338,14 @@ function shuttleCargo(project, colony) {
   const manifest = [...(urgent ? [[urgent, 6]] : []), ...Object.entries(R.shuttleQuotas), ...kit, ...supplies.map((good) => [good, Infinity])];
   for (const [good, quota] of manifest) {
     // Preserve two station days when the colony is already short of food.
-    const reserve = good === 'food' && colony.opened && colony.stock.food < 6 ? 4 : R.orbitReserve[good];
+    let reserve = R.orbitReserve[good];
+    if (good === 'food' && colony.construction) reserve = 7;
+    if (good === 'food' && colony.opened && colony.stock.food < 6) reserve = 4;
     const amount = Math.min(room, quota, Math.max(0, project.stores[good] - reserve), Math.max(0, targetStock(colony, good, reliefDemand(project, good)) - colony.stock[good]));
     if (!amount) continue;
     room -= amount;
     project.stores[good] -= amount;
-    if (!colony.started && R.build[good]) colony.materials[good] += amount;
+    if ((!colony.started || colony.construction) && R.build[good]) colony.materials[good] += amount;
     else colony.stock[good] += amount;
     delivered[good] += amount;
   }
@@ -417,11 +453,12 @@ function advanceCommunity(s, project, colony, note) {
   colony.nextQuarry = s.day + R.quarry.days;
 }
 
-export function advanceColony(s, project, note, orbitalCaps) {
+export function advanceColony(s, project, note, orbitalCaps, protectedWatch, pay) {
   const colony = project.colony;
   if (!colony) return;
   shuttle(s, project, colony, note, orbitalCaps);
-  if (!colony.built && colony.started && s.day >= colony.started + R.buildDays) {
+  if (colony.construction) Works.advance(s, project, protectedWatch, pay, note);
+  else if (!colony.built && colony.started && s.day >= colony.started + R.buildDays) {
     colony.built = s.day;
     note('The surface habitat is complete. Founding settlers can land once the shelters have working stores.');
   }
@@ -434,8 +471,12 @@ export function depotNeeds(project) {
   const ground = OUTPOST_SITES[project.port];
   const expansion = project.station?.opened ? 1 : 0;
   const service = (project.workDays + 1) % OUTPOST_RULES.cycle === 0;
-  return { food: 1 + expansion, water: (ground.drinking ?? 1) + expansion,
-    ...(service ? { parts: 1 + expansion, medicine: 1 } : {}) };
+  // The contractors bring a portable grow room. Keep it offline when
+  // operating it would starve the habitat of water or maintenance parts.
+  const camp = (project.colony?.growRoom || (project.colony?.construction && project.colony.started && !project.colony.construction.paused))
+    && project.stores.water > 10 && project.stores.parts > 5 ? 1 : 0;
+  return { food: 1 + expansion - camp, water: (ground.drinking ?? 1) + expansion + camp,
+    ...(service ? { parts: 1 + expansion + camp, medicine: 1 } : {}) };
 }
 
 export const forecastDays = 21;
@@ -494,12 +535,20 @@ export function forecastSurface(s, project, arrivals, capacity) {
   return { shortages, shuttleDay, fuel, offline, through: end, orbit,week };
 }
 
-export function colonyView(s, project) {
+export function colonyView(s, project, protectedWatch) {
   if (!project.station?.opened) return null;
   const colony = project.colony;
-  if (!colony) return { canPlan: true };
+  if (!colony) return { canPlan: true, long: s.campaignPace === 'long' };
+  const w = colony.construction;
+  const quote = w && !colony.started ? Works.quote(s) : null;
+  const programme = w && { ...w, quote, coverage:Works.coverage(s,project), fee:Works.fee, sections:Works.sections,
+    duration:Works.minimumDays, interval:Works.daysPerSection, phase:Works.phase(w.days),
+    suppliers:Object.values(project.orders).filter(o => o.duty !== 'guard').length,
+    guards:Object.values(project.orders).filter(o => o.duty === 'guard').length,
+    load:Works.needsLot(w) ? { ...R.build, ...Object.fromEntries(Object.keys(Works.crewStores).map(k => [k,targetStock(colony,k)])) } : null,
+    hold:colony.started ? Works.hold(s,project,protectedWatch) : null };
   const ground = profile(project);
-  return { ...colony, ecology:Ecology.view(s,project), kitModel:colony.kit ? buildings[colony.kit] : null, works:Planet.view(s,project), profile: ground, bills: R, readyToBuild: assemblyBlocker(s, project), landingBlocker: landingBlocker(s, project),
+  return { ...colony, ecology:Ecology.view(s,project), kitModel:colony.kit ? buildings[colony.kit] : null, works:Planet.view(s,project), profile: ground, bills: R, programme, readyToBuild: assemblyBlocker(s, project, quote), landingBlocker: landingBlocker(s, project),
     permit: s.campaignPace === 'long' && !colony.opened ? { blocker: settlementPermit(s, project),
       operatingDays: Math.min(STATION_WATCH_DAYS, project.station.operatingDays ?? 0), target: STATION_WATCH_DAYS } : null,
     capacity: Districts.capacity(colony, s.day), zoning: colony.opened ? Districts.districtView(s, colony, ground.melt, project.incidents?.local?.kind === 'pump', project.online, project.commerce?.enabled) : null,
@@ -528,6 +577,7 @@ export function colonyProblems(project, today) {
   if (priority.length>1 || priority.some(d=>!R.servicePriority.includes(d.type) || ['water','recycler','cistern'].includes(d.type)))
     return ['Invalid district shift priority'];
   if (colony.kit && !Object.hasOwn(buildings,colony.kit)) return ['Invalid construction supply request'];
+  if (!Works.validWorks(colony,today)) return ['Invalid surface construction contract'];
   if (!Ecology.valid(colony,today)) return ['Invalid settlement ecology'];
   if (!Planet.valid(colony,today)) return ['Invalid planetary development'];
   if (!Grid.valid(colony.grid, today)) return ['Invalid colony utilities or mineral reserves'];

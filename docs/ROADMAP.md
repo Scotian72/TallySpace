@@ -4,7 +4,9 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.8.1)
+## 1. Where things stand (v3.8.2)
+
+[Settlement construction](SETTLEMENT-v3.8.2.md) now depends on fleet earnings, real deliveries, orbital staffing and a multi-year contract. Next, measure how often fresh founders can finance ten productive hulls and maintain their station through the build. Include dry sites, simultaneous projects and companies that deliberately stop at a station.
 
 [Operating limits](BALANCE-v3.8.1.md) separate the decision to hear a crew complaint from the authority to spend money or dismiss someone. Civilian listings give a second ship another way to earn. Cargo handling pays staffed colonies out of carrier orders. The next economic question is when to withdraw full-time station watch and freight ships as local services become reliable.
 

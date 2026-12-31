@@ -143,6 +143,7 @@ export function stationAction(s, project, action, note, pay) {
       ? 'Station crews can repair guard ships under each captain’s orders. Up to '+formatTallies(R.workshop.cap)+' per job.'
       : 'New guard repairs stopped. Paid work will finish.');
   }
+  if (action === 'station-relief' && station.opened) return s.designOfficeAction(project.port,{kind:'relief'});
   if (action === 'station-staff') {
     const { signing, vacancies } = Civic.payroll(project);
     if (!vacancies || !project.online || s.company.cash < signing || station.morale <= 30)
@@ -231,6 +232,11 @@ function readiness(s, project, entry, order) {
 function scrambleDrums(entry, order, burn) {
   const needed = burn + order.homeFuel - entry.ship.fuel - order.reserve;
   return Math.max(0, Math.ceil(needed / OUTPOST_RULES.fuelPerDrum));
+}
+
+export function constructionWatch(s, project) {
+  const threat = project.station?.threat;
+  return !threat || supportStrength(s, threat) > 0 || guards(s, project).some(g => !g.blocker);
 }
 
 function guards(s, project) {

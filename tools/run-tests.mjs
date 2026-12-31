@@ -24285,6 +24285,132 @@ test('XB10 civilian work is opt-in, survives reload and respects holds and appro
   assert.fail('No civilian fallback work booked');
 });
 
+import * as SettlementWorks from '../src/engine/SettlementWorks.js';
+import { recordOperations as recordSettlementTrade } from '../src/engine/OperatingAccounts.js';
+
+function contractStation() {
+  const g = stationForColony();
+  const p = g.outposts.project;
+  p.colony = null;
+  g.campaignPace = 'long';
+  g.day = SETTLEMENT_YEAR * DAYS_PER_YEAR + 1;
+  p.station.operatingDays = STATION_WATCH_DAYS;
+  p.station.nextWarning = g.day + 90;
+  g.company.cash = 2000000;
+  assert.ok(g.outpostAction('colony-plan').ok);
+  stageSection(p.colony);
+  return g;
+}
+
+function stageSection(c) {
+  Object.assign(c.materials,COLONY_RULES.build);
+  for (const [k,n] of Object.entries(SettlementWorks.crewStores)) c.stock[k] = n + COLONY_RULES.landing[k];
+}
+
+test('ZG1 a filing cannot prebuild before the licence, the orbital watch or enough working cash', () => {
+  const g = contractStation(), p = g.outposts.project;
+  g.day--;
+  assert.match(g.outpostAction('colony-build').message,/year 21/);
+  g.day++;
+  p.station.operatingDays--;
+  assert.match(g.outpostAction('colony-build').message,/operating day/);
+  p.station.operatingDays++;
+  p.colony.stock.food--;
+  assert.match(g.outpostAction('colony-build').message,/builders/);
+  stageSection(p.colony);
+  const q = g.getOutpostView().active.colony.programme.quote;
+  assert.equal(q.deposit,864000);
+  g.company.cash = q.deposit + q.runway - 1;
+  assert.equal(g.outpostAction('colony-build').ok,false);
+  g.company.cash++;
+  assert.equal(g.outpostAction('colony-build',q.deposit-1).ok,false);
+  assert.ok(g.outpostAction('colony-build',q.deposit).ok);
+  assert.equal(g.company.cash,q.runway);
+  assert.equal(p.colony.stock.food,COLONY_RULES.landing.food);
+  assert.equal(p.colony.materials.metals,0);
+  assert.equal(g.outpostAction('colony-build').ok,false);
+});
+
+test('ZG2 genuine sustained earnings defer payment, posted and laid up ships do not', () => {
+  const g = contractStation(), e = g.fleet[0];
+  delete e.ship.operations;
+  for(let i=55;i>0;i--) recordSettlementTrade(e.ship,g.day-i,{income:350,costs:100});
+  assert.equal(SettlementWorks.quote(g).paid,36);
+  recordSettlementTrade(e.ship,g.day,{income:350,costs:100});
+  assert.equal(SettlementWorks.quote(g).paid,29);
+  e.ship.laidUp = true;
+  assert.equal(SettlementWorks.quote(g).paid,36);
+  delete e.ship.laidUp;
+  g.outposts.project.orders[e.id] = { duty:'guard' };
+  assert.equal(SettlementWorks.quote(g).paid,36);
+});
+
+test('ZG3 pause and reload preserve prepayments, progress and a partial second cargo', () => {
+  let g = contractStation();
+  assert.ok(g.outpostAction('colony-build').ok);
+  play(g,3);
+  assert.ok(g.outpostAction('colony-construction','pause').ok);
+  const c = g.outposts.project.colony;
+  assert.ok(c.construction.days>0 && c.materials.metals>0);
+  g = roundTrip(g);
+  const restored = g.outposts.project.colony;
+  assert.deepEqual(restored.construction,c.construction);
+  assert.deepEqual(restored.materials,c.materials);
+  play(g,9);
+  assert.equal(restored.built,null);
+  assert.equal(restored.construction.days,c.construction.days);
+  assert.ok(g.outpostAction('colony-construction','resume').ok);
+  play(g,1);
+  assert.equal(restored.construction.days,c.construction.days+1);
+});
+
+test('ZG4 raids, a missing shipment and low cash hold the next lot without duplicate charges', () => {
+  const g = contractStation(), p = g.outposts.project, c = p.colony;
+  assert.ok(g.outpostAction('colony-build').ok);
+  const w=c.construction;
+  w.paid=1;
+  let costs=0;
+  const advance=()=>{g.day++;SettlementWorks.advance(g,p,false,n=>{g.company.cash-=n;costs+=n;},()=>{});};
+  p.station.threat={};
+  advance();
+  assert.equal(w.days,0);
+  p.station.threat=null;
+  for(let i=0;i<29;i++)advance();
+  assert.equal(w.days,28);
+  stageSection(c);
+  g.company.cash=10;
+  advance();
+  assert.equal(w.days,28);
+  assert.equal(costs,0);
+  assert.equal(c.materials.metals,48);
+  g.company.cash=2000000;
+  while(!c.built && g.day-c.started<1020) {
+    if(w.days%28===0)stageSection(c);
+    advance();
+  }
+  assert.equal(w.days,1008);
+  assert.equal(w.paid,36);
+  assert.equal(costs,35*24000);
+  assert.equal(c.stock.water,12);
+  assert.ok(c.growRoom && !c.construction);
+  assert.ok(g.outpostAction('colony-land').ok);
+  assert.ok(roundTrip(g).outposts.project.colony.growRoom);
+});
+
+test('ZG5 relief adds to payroll and an understaffed station stops assembly', () => {
+  const g = contractStation(), p = g.outposts.project;
+  const before = g.getOutpostView().active.station.payroll.weekly;
+  assert.ok(g.outpostAction('station-relief').ok);
+  assert.equal(g.getOutpostView().active.station.payroll.weekly, before+7*p.station.staff);
+  p.station.staff = 23;
+  assert.match(g.outpostAction('colony-build').message,/24 on duty/);
+  assert.ok(g.outpostAction('station-staff').ok);
+  assert.ok(g.outpostAction('colony-build').ok);
+  p.station.staff = 23;
+  assert.match(g.getOutpostView().active.colony.programme.hold,/24 on duty/);
+  assert.equal(g.outpostAction('colony-build').ok,false);
+});
+
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });
 
 test('PH1 the lender needs a registered sighting, collectible collateral, and a finite budget', () => {

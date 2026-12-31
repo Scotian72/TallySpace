@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You and your co-founder share a tired skiff and find a warship in a decaying orbit. Get her flying, keep your crew paid, and build a company across the Tally Reach.
 
-Current version **v3.8.1**. [Captain and governor limits, operating results and test protocol](docs/BALANCE-v3.8.1.md). Start in the cockpit with your co-founder, walk the [command deck](docs/COMMAND.md) and check your terminal for news. Radio, courier and messenger drone delays apply in both directions.
+Current version **v3.8.2**. [Building a colony with a working fleet](docs/SETTLEMENT-v3.8.2.md). Start in the cockpit with your co-founder, walk the [command deck](docs/COMMAND.md) and check your terminal for news. Radio, courier and messenger drone delays apply in both directions.
 
 Explore [native flora](docs/SETTLEMENT-ECOLOGY.md) on a settlement approach with **System → Planet → Survey flora**, then manage growth under **District map → Flora**. Send a second ship on an [independent deep survey](docs/DEEP-SURVEYS.md) while flying your own jobs. Decide whether to sell a discovery or keep it for the fleet. Open **Bridge → System** and select a planet, moon or belt. Survey locally, collect ore or water and compare frontier sites in the [survey log](docs/BODY-SURVEYS.md). On the **Bridge**, choose **Atlas → Sector → System** to explore a location before committing to travel. [Navigation guide](docs/NAVIGATION.md). In **Market → Commercial relations**, compare a rival’s bid with your own service record. [Freight and renewals](docs/FREIGHT-RIVALS.md) covers bulk lots, return fees and yard sales. In **Crew → The Forge**, open a [breakaway fleet](docs/BREAKAWAYS.md) to inspect each captain, ship and bid. Open **Crew → Ownership & succession** to compare buyouts, divide a fleet or name a successor. [Partnerships and company splits](docs/PARTNERSHIP.md) covers the terms, crew choices and financial risks. [Generations and Legacies](docs/GENERATIONS.md) adds founding relationships, children, rival employment and command reviews. See also the [pilot’s review](docs/PILOT-REVIEW-v3.7.60.md) or [250 changes](docs/CHANGES-v3.7.60.md).
 
@@ -261,7 +261,7 @@ Open **HQ → Personnel and promotions** to put a crew member in charge of a co-
 
 ## Campaign calendar and standing orders
 
-One tick is one day. A campaign year is 365 days. Fresh careers can build a licensed frontier orbital station from year 7 and land permanent settlers from year 21 with 180 supported orbital operating days at that site. Existing careers can opt in at **HQ → Adopt long campaign rules**.
+One tick is one day. A campaign year is 365 days. Fresh careers can build a licensed frontier orbital station from year 7. New surface projects can start construction from year 21 after 180 supported orbital operating days at that site. Allow at least 1,008 working days before booking settlers. Under **Bridge → Territory, stations and colonies**, check the deposit, fleet earnings, staff and next shipment. You can pause payments and keep the supply ships working. Existing careers can opt in at **HQ → Adopt long campaign rules**.
 
 Use **Run schedule** beside **Next Day** to advance up to 30, 90, or 365 days. Fleet orders, bids, payroll, supplies and rival claims run on each day. A new critical decision can interrupt the schedule. The HQ calendar records the elapsed days, receipts, expenses, and cash change. At the **Arclight route desk**, authorize renewals for 90 days or a year at the current terms. A lost or unprofitable term returns the decision to you.
 
@@ -413,6 +413,8 @@ Fleet searches and recent costs live in Fleet.js and OperatingAccounts.js. YardC
 ## Changelog
 
 The portable build includes **Flight manual.html**. Inspect the ships, compare hulls and browse illustrated controls without opening a career.
+
+**v3.8.2** makes surface settlements a [multi-year freight and construction project](docs/SETTLEMENT-v3.8.2.md). A fleet of roughly ten ships can split between deliveries, defence and paying work. Smaller companies can try with enough cash. Existing plans keep their original terms.
 
 **v3.8.1** adds [budgeted emergency shifts, paying terminal work and captain limits](docs/BALANCE-v3.8.1.md). Captains can no longer award themselves permanent raises.
 

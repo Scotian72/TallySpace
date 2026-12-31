@@ -304,7 +304,7 @@ export function colonyHorizon(name, colony) {
   for(let i=0;i<80;i++)d(i%3?'#bc8664':'#5b4958',rng(256),38+rng(12),1+rng(6));
   art+=flush();
   const occupied=colony.opened;
-  const blocks=occupied?3+Math.min(5,Math.floor(colony.population/12)):colony.built?3:0;
+  const blocks=occupied?3+Math.min(5,Math.floor(colony.population/12)):colony.built?3:colony.programme?Math.floor(3*colony.programme.days/colony.programme.duration):0;
   for(let i=0;i<blocks;i++){
     const x=69+(i%4)*26+(i>3?14:0), y=i>3?35:30;
     d('#2d2338',x,y+3,25,9);

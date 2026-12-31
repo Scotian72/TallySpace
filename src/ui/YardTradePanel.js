@@ -53,6 +53,13 @@ export function frontierGrowth(s,esc) {
     if (!st?.started) return act('station-build','Build orbital station · '+money(st.assembly),st.buildBlocker);
     if (!st.opened) return 'Station assembly in progress.';
     if (c?.canPlan) return act('colony-plan','Plan surface colony');
+    if (c?.programme) {
+      const w=c.programme;
+      if (w.quote) return act('colony-build|'+w.quote.deposit,'Sign · '+money(w.quote.deposit)+' now · '+money(w.quote.total)+' total',c.readyToBuild)
+        +' '+w.duration+' working days minimum. Remaining sections auto-bill '+money(w.fee)+' each. Review fleet needs on the Bridge.';
+      return esc(w.phase)+' · '+w.days+'/'+w.duration+' days. '+esc(w.hold??'')+' '+
+        act('colony-construction|'+(w.paused?'resume':'pause'),w.paused?'Resume work':'Pause work and payments');
+    }
     if (!c?.started) return act('colony-build','Build surface habitats · '+money(c.bills.assembly),c.readyToBuild);
     if (!c.built) return 'Habitat construction in progress.';
     if (c.landing) return 'Next landing due day '+c.landing.eta;

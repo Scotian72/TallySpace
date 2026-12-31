@@ -1,3 +1,4 @@
+import { minimumStaff } from './SettlementWorks.js';
 import { routineEncounter } from './WatchPolicy.js';
 import { deadlineAlert } from './Solvency.js';
 import { systemById } from '../data/systems.js';
@@ -117,7 +118,7 @@ function changesToWatch(s) {
     losses: s.stats.destroyedShips ?? 0,
     defections: s.stats.bountyDefections ?? 0,
     station: new Map(Object.values(s.outposts.projects).map((project) => [project.port, { online: project.online,
-      raid: project.station?.threat?.due, incident: project.incidents?.local, opened: project.station?.opened, landed: project.colony?.opened, canLand: canLand(s, project),
+      staff:project.station?.staff, raid: project.station?.threat?.due, incident: project.incidents?.local, opened: project.station?.opened, landed: project.colony?.opened, canLand: canLand(s, project),
       shortages: new Set(project.colony?.shortages ?? []) }])),
     serviceLoss: s.serviceBook.lastTerm?.outcome === 'lost' ? s.serviceBook.lastTerm.day : null,
     renew: s.serviceBook.renewal
@@ -239,6 +240,8 @@ export function runSchedule(s, count, role = null, resume = false) {
       if (!old) continue;
       const threat=project.station?.threat;
       if (threat && threat.due!==old.raid) return threat.rival+' is approaching your station on day '+threat.due+'. Check the watch and local relief offers.';
+      if (project.colony?.construction && project.colony.started && old.staff>=minimumStaff && project.station.staff<minimumStaff)
+        return 'Habitat work has stopped. Restore orbital morale and hire replacement staff.';
       if (!old.landed && project.colony?.opened) return 'The founding party reached the surface.';
       if (!old.canLand && canLand(s, project)) return 'The orbital watch qualified this site for settlement. Check founding supplies.';
       if (!old.opened && project.station?.opened) return 'The orbital station has opened.';
