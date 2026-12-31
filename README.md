@@ -2,7 +2,7 @@
 
 A browser-based space logistics management sim. You and your co-founder share a tired skiff and find a warship in a decaying orbit. Get her flying, keep your crew paid, and build a company across the Tally Reach.
 
-Current version **v3.8.0**. Start in the cockpit with your co-founder, walk the [command deck](docs/COMMAND.md) and check your terminal for news. Radio, courier and messenger drone delays apply in both directions.
+Current version **v3.8.1**. [Captain and governor limits, operating results and test protocol](docs/BALANCE-v3.8.1.md). Start in the cockpit with your co-founder, walk the [command deck](docs/COMMAND.md) and check your terminal for news. Radio, courier and messenger drone delays apply in both directions.
 
 Explore [native flora](docs/SETTLEMENT-ECOLOGY.md) on a settlement approach with **System → Planet → Survey flora**, then manage growth under **District map → Flora**. Send a second ship on an [independent deep survey](docs/DEEP-SURVEYS.md) while flying your own jobs. Decide whether to sell a discovery or keep it for the fleet. Open **Bridge → System** and select a planet, moon or belt. Survey locally, collect ore or water and compare frontier sites in the [survey log](docs/BODY-SURVEYS.md). On the **Bridge**, choose **Atlas → Sector → System** to explore a location before committing to travel. [Navigation guide](docs/NAVIGATION.md). In **Market → Commercial relations**, compare a rival’s bid with your own service record. [Freight and renewals](docs/FREIGHT-RIVALS.md) covers bulk lots, return fees and yard sales. In **Crew → The Forge**, open a [breakaway fleet](docs/BREAKAWAYS.md) to inspect each captain, ship and bid. Open **Crew → Ownership & succession** to compare buyouts, divide a fleet or name a successor. [Partnerships and company splits](docs/PARTNERSHIP.md) covers the terms, crew choices and financial risks. [Generations and Legacies](docs/GENERATIONS.md) adds founding relationships, children, rival employment and command reviews. See also the [pilot’s review](docs/PILOT-REVIEW-v3.7.60.md) or [250 changes](docs/CHANGES-v3.7.60.md).
 
@@ -21,6 +21,10 @@ python3 -m http.server 8080
 Then open http://localhost:8080.
 
 ## How to play (short version)
+
+In Fleet → Standing orders you can give a captain an earnings target, let them hear complaints or pay relief, authorize dismissals separately and search civilian listings when the usual board is empty. In the Planetary office, an appointed governor can pay for emergency shifts within a separate 28-day limit. Open station carrier services to offer paid cargo handling when firms win orders.
+
+The watch decisions live in `FleetCalls.js` and `CrewSafety.js`. `Fleet.js` quotes civilian jobs. `PowerIndustry.js` settles cargo handling against the carrier's actual invoice. `Governor.js` funds local shifts and `PlanetaryOffice.js` keeps the mandates across saves.
 
 - On the **Bridge**, tap a numbered crewmate or choose their name. Ask about the watch, jobs, leads or home. The crew finder also lists visitors from ships docked with you. You can still use all the regular tabs.
 - On the starting skiff, compare repair money, labour and round trips before selling equipment. On a larger ship, try **Engineering**, **Mess**, **Quarters** and the deck guide. On a carrier, inspect parked craft on the **Flight line**.
@@ -409,6 +413,8 @@ Fleet searches and recent costs live in Fleet.js and OperatingAccounts.js. YardC
 ## Changelog
 
 The portable build includes **Flight manual.html**. Inspect the ships, compare hulls and browse illustrated controls without opening a career.
+
+**v3.8.1** adds [budgeted emergency shifts, paying terminal work and captain limits](docs/BALANCE-v3.8.1.md). Captains can no longer award themselves permanent raises.
 
 **v3.8.0** adds [walkable company spaces and personal mail](docs/COMMAND.md), delayed questions and replies, job debriefs, a repair comparison, scouting follow-ups and a compact Bridge. HQ has longer ship accounts and settlement warnings. Colonies can pace immigration. Save format 3 remains compatible.
 

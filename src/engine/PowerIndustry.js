@@ -15,6 +15,7 @@ import { scoutRound, scoutView, buyFix, loadScouts, publicRace } from './RivalSu
 import { reserveBalance } from './CashPlan.js';
 import { buyBlocker, deliverGoods, holdUsed, normalStock, quote, receiveStock, reservedFor, sellBlocker, settleCargoSale } from './Trade.js';
 import { record } from './FrontierAccounts.js';
+import { closed as underBlockade } from './Blockade.js';
 import { loadHaul, haulAction, haulDay, haulView, freightRoom, receiveFreight } from './FrontierOutpost.js';
 import { formatTallies as gt } from '../currency.js';
 
@@ -152,6 +153,28 @@ function freeShips(s,id){
   return Math.max(0,s.powers.accounts[id].ships-Number(onWatch(s,id))-Number(s.outposts.scouts.flight?.id===id));
 }
 
+// Resident stevedores handle cargo for paying industrial carriers. A ticket
+// buys either workshop service or cargo handling, never both.
+export function terminalCapacity(s,p){
+  const c=p.colony,st=p.station;
+  if(!c?.opened || !p.online || p.arrears || !st?.visitors || st.staff<24 ||
+     st.integrity<55 || c.health<60 || c.habitat<65 || c.approval<50 ||
+     c.shortages.length || underBlockade(s,p))return 0;
+  return Math.min(10,Math.floor(c.population/2),Math.floor(st.staff/4));
+}
+
+export function handleCargo(s,p,a,value){
+  const fee=Math.floor(value*.32);
+  if(!fee || a.cash-fee<120000 || !pay(a,fee))return false;
+  const st=p.station;
+  st.handled=(st.handled??0)+1;
+  st.handlingIncome=(st.handlingIncome??0)+fee;
+  s.company.cash+=fee;
+  s.trackFinance({income:fee});
+  record(p,s.day,'sales',fee);
+  return true;
+}
+
 function industrialRound(s,explore){
   const b=s.powers;
   buyService(s,b);
@@ -184,7 +207,9 @@ function industrialRound(s,explore){
   const winners=tickets.slice(0,16+index%7-Math.floor(cut/11));
   const ports=Object.values(s.outposts.projects).filter(p=>p.online && p.station?.opened && p.station.visitors &&
     p.station.workshop && p.station.staff>=36 && p.station.integrity>=55 && p.station.parts>=2);
-  let visits=0;
+  const terminals=Object.values(s.outposts.projects)
+    .map(p=>({p,left:terminalCapacity(s,p)})).filter(x=>x.left);
+  let visits=0,handled=0;
   for(const id of FACTION_IDS){
     const a=b.accounts[id], spec=sectors[id];
     const before=a.cash;
@@ -196,19 +221,29 @@ function industrialRound(s,explore){
     }
     // Visiting haulers buy certification and repairs out of contracts
     // actually won. One job per ship, at most four visits per port.
+    let serviced=0;
     if(ports.length && known(s,id) && standingWith(s,id)>=45 && !a.claims){
       for(const t of work){
         if(visits>=4*ports.length || a.cash<160000)break;
         const site=ports[visits%ports.length],st=site.station;
         const fee=Math.floor(t.value*.38);
         if(st.parts<2 || !pay(a,fee))continue;
-        visits++;
+        visits++;serviced++;
         st.parts-=2;
         st.visitIncome=(st.visitIncome??0)+fee;
         st.visits=(st.visits??0)+1;
         s.company.cash+=fee;
         s.trackFinance({income:fee});
         record(site,s.day,'sales',fee);
+      }
+    }
+    if(terminals.length && !a.claims && known(s,id) && standingWith(s,id)>=35){
+      for(const t of work.slice(serviced)){
+        const next=terminals[handled%terminals.length];
+        if(!handleCargo(s,next.p,a,t.value))break;
+        if(!--next.left)terminals.splice(handled%terminals.length,1);
+        else handled++;
+        if(!terminals.length)break;
       }
     }
     const payroll=2400+5500*a.ships+2500*a.offices+Math.floor(a.cash*0.019);

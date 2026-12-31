@@ -1,4 +1,5 @@
 import { COLONY_DISTRICTS as models } from '../data/frontierColony.js';
+import { payroll } from './CivicLife.js';
 import { stationAction } from './FrontierStation.js';
 import { incidentAction } from './FrontierIncidents.js';
 import { STATION_RULES } from '../data/frontierStation.js';
@@ -156,11 +157,51 @@ function maintenance(s,p,note,pay) {
   repairs.status=results.join(' · ') || 'Watching for damage';
 }
 
-export function advance(s,p,melt,note,pay){
+// A paid orbital shift can reclaim grey water and tend emergency grow trays.
+// Use free bin space after inbound reservations. No shuttle or blockade bypass.
+function continuity(s,p,room,note,pay){
+  const {continuity:b,staff,floor}=p.cabinet;
+  if(!staff.governor || !b.limit)return;
+  const st=p.station, stock=p.stores;
+  if(p.arrears || st.integrity<STATION_RULES.minimumIntegrity){
+    b.status='Restore station upkeep and docking first';return;
+  }
+  const results=[];
+  function fund(price,field){
+    if(b.spent+price>b.limit){results.push('Shift limit reached');return false;}
+    if(s.company.cash-price<Math.max(floor,reserveBalance(s))){
+      results.push('Cash floor protected');return false;
+    }
+    pay(price,field);
+    b.spent+=price;
+    return true;
+  }
+  const {vacancies,signing}=payroll(p);
+  if(vacancies && p.online && st.morale>30 && fund(signing,'station')){
+    st.staff+=vacancies;
+    entry(p,s.day,staff.governor.name+' filled '+vacancies+' vacancies for '+money(signing),note);
+  }
+  if(st.staff>=12){
+    const water=Math.min(2,room('water'),12-stock.water);
+    if(water>0 && fund(24*water,'supplies')){
+      stock.water+=water;
+      results.push('Reclaimed '+water+' water');
+    }
+    if(stock.food<=10 && stock.water>4 && room('food')>=2 && fund(84,'supplies')){
+      stock.water--;
+      stock.food+=2;
+      results.push('Grew 2 food for 1 water');
+    }
+  }else results.push('Need 12 orbital staff');
+  b.status=[...new Set(results)].join(' · ')||'Watch ready';
+}
+
+export function advance(s,p,melt,note,pay,room){
   if(!p.colony?.opened)return;
   const b=p.cabinet??=restore(p,s.day);
   if(s.day>=b.start+term){
     b.start=period(p.colony,s.day);
+    b.continuity.spent=0;
     b.supplies.committed=0;
     b.repairs.spent=0;
     for(const key of departments)b.budgets[key].used=0;
@@ -170,12 +211,13 @@ export function advance(s,p,melt,note,pay){
     const reason=departureReason(a.person,s.day);
     if(reason){
       delete b.staff[key];
-      if(key==='governor'){b.auto=false;b.supplies.limit=0;b.repairs.limit=0;}
+      if(key==='governor'){b.auto=false;b.continuity.limit=0;b.supplies.limit=0;b.repairs.limit=0;}
       s.recordCrewDeparture(a.person,{name:systemById[p.port].short,location:p.port},reason);
       entry(p,s.day,a.name+' left '+offices[key].title+' · '+reason,note);
     }
   }
   maintenance(s,p,note,pay);
+  if(room)continuity(s,p,room,note,pay);
   if(hold(p)||b.review>s.day)return;
   const choices=plans(s,p,null,melt);
   const key=next(b,choices);

@@ -4,7 +4,9 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.8.0)
+## 1. Where things stand (v3.8.1)
+
+[Operating limits](BALANCE-v3.8.1.md) separate the decision to hear a crew complaint from the authority to spend money or dismiss someone. Civilian listings give a second ship another way to earn. Cargo handling pays staffed colonies out of carrier orders. The next economic question is when to withdraw full-time station watch and freight ships as local services become reliable.
 
 [Command deck](COMMAND.md) brings people, jobs and the post together. Test ship operations from the cockpit, larger deck, company office and settlement council. Remote reports travel through the dispatch network. A future pass should extend that rule to more of the strategic dashboards and make the cost of company support ships easier to compare with hiring a carrier.
 

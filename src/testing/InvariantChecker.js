@@ -383,12 +383,14 @@ function checkFleet(session, failures) {
     if (ship.activeContract && !ship.travelPlan) failures.push(`${tag}: contract with no voyage`);
     if (ship.travelPlan && ship.travelPlan.daysRemaining < 1) failures.push(`${tag}: voyage never docked`);
     if (ship.travelPlan && ship.travelPlan.daysRemaining > 60) failures.push(`${tag}: voyage stuck`);
-    if (!['broker','local'].includes(e.orders.search) ||
+    if (!['broker','local','civilian'].includes(e.orders.search) ||
         (e.totals.brokerFees !== undefined && (!Number.isSafeInteger(e.totals.brokerFees) || e.totals.brokerFees < 0 || e.totals.brokerFees > e.totals.costs)))
       failures.push(tag + ': invalid broker orders or fees');
     if (e.lastSearchDay != null && (!Number.isSafeInteger(e.lastSearchDay) || e.lastSearchDay < 1 || e.lastSearchDay > session.day))
       failures.push(tag + ': invalid job search date');
     if (!isFiniteNumber(e.totals.income) || !isFiniteNumber(e.totals.costs)) failures.push(`${tag}: ledger is not a number`);
+    if (!['owner','captain'].includes(e.orders.dismissals) || !['owner','listen','relief'].includes(e.orders.debrief) || ![0,100,250,500,1000].includes(e.orders.minimumNet))
+      failures.push(`${tag}: invalid crew or margin policy`);
     if ((e.orders.spendLimit !== null && !CAPTAIN_SPENDING_LIMITS.includes(e.orders.spendLimit))
       || !Number.isSafeInteger(e.dailySpend.amount) || e.dailySpend.amount < 0) failures.push(`${tag}: invalid captain spending orders`);
     if (e.rescue && !loadRelief(e.rescue, ship.travelPlan, session.day, ship.location)) failures.push(`${tag}: invalid distress call`);

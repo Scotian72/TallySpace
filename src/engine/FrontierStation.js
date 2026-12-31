@@ -57,6 +57,10 @@ export function loadStation(raw, project, s, rivals) {
   book.repelled = amount(raw.repelled, s.day);
   book.breaches = amount(raw.breaches, s.day);
   book.workshop = raw.workshop === true;
+  if(raw.handled){
+    book.handled=amount(raw.handled,s.day*10);
+    book.handlingIncome=amount(raw.handlingIncome,book.handled*10000);
+  }
   if(raw.visitors===true)book.visitors=true;
   if(raw.visits){book.visits=amount(raw.visits,s.day*4);book.visitIncome=amount(raw.visitIncome,book.visits*10000);}
   book.guardExpense = amount(raw.guardExpense);

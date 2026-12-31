@@ -1,7 +1,7 @@
 import { formatTallies as money } from '../currency.js';
 import { COLONY_DISTRICTS as models } from '../data/frontierColony.js';
 import { avatar } from './art.js';
-import { limits, supplyLimits, repairLimits, floors, interval, saving } from '../engine/PlanetaryOffice.js';
+import { limits, continuityLimits, supplyLimits, repairLimits, floors, interval, saving } from '../engine/PlanetaryOffice.js';
 
 const names={needs:'Local needs',off:'Stop',land:'Develop land',lines:'Extend utilities'};
 const short=n=>n?n/1000+'k':'0';
@@ -70,12 +70,17 @@ export function planetaryOffice(p,button,esc){
     ${latest?`<p class="council-log">${esc(latest)}</p>`:''}
     <div class="council-grid">${rows}</div>
     ${details('supplies','Supply contracts · '+(b.supplies.limit?money(Math.max(0,b.supplies.limit-b.supplies.committed))+' left':'Manual'),
-      '<p>Allow the governor to post one order a day for missing depot stock and accept the lowest escrow bid. Your own postings stay manual. Urgent supplies come first. Orders cover orbital reserves, six surface days and requested building materials.</p>'+
+      '<p>Allow the governor to post one order a day for missing depot stock and accept the lowest escrow bid. Your own postings stay manual. Urgent supplies come first. Orders cover orbital reserves, a crossing plus four days of surface use (10–21 days total) and requested building materials.</p>'+
       '<p>Uses local freight cash first, then company cash above your floor and HQ reserve. Each award counts its full escrow against this 28-day limit. Unused funds return to the freight account.</p>'+
       '<strong>'+money(b.supplies.committed)+' committed · resets day '+b.reset+'</strong>'+
       (chief?choices(supplyLimits,b.supplies.limit,'supplies:',n=>n?short(n):'Stop'):'<p>Appoint a governor to authorize freight.</p>')+
       (chief&&b.supplies.limit?'<p>'+esc(b.supplies.status??'Reviewing bids tomorrow')+'</p>':'')+
       '<small>Stopping new awards leaves previous bookings in place.</small>')}
+    ${details('continuity','Emergency shifts · '+money(b.continuity.spent)+' of '+money(b.continuity.limit),`
+      <p>When orbital supplies run low, 12 staff can reclaim up to two water at 24 GT each and grow two food for one water and 84 GT per day. The governor also fills vacancies at 28 GT a head when online with morale above 30%.</p>
+      <small>Separate 28-day limit. Protects both cash floors. Hiring raises future upkeep. Resets day ${b.reset}.</small>
+      ${chief?choices(continuityLimits,b.continuity.limit,'continuity:',n=>n?money(n):'Off'):'<p>Appoint a governor to authorize shifts.</p>'}
+      ${chief&&b.continuity.limit?'<p>'+esc(b.continuity.status??'Reviewing tomorrow')+'</p>':''}`)}
     ${details('repairs','Maintenance · '+money(b.repairs.spent)+' of '+money(b.repairs.limit),`
       <p>Repair the station at 76% integrity or below. Each 24 points costs 900 GT and 5 parts. The company cash floor applies.</p>
       <p>While authorized, crews also use local supplies to fix pumps and habitats. Construction and outside relief stay separate.</p>

@@ -468,7 +468,7 @@ const handlers = {
   },
   'fleet-order': (arg) => {
     const [id, field, value] = String(arg).split('|');
-    commit(session.setFleetOrder(id, field, value));
+    commit(session.setFleetOrder(id, field, field==='minimumNet' ? Number(value) : value));
   },
   'fleet-hold': (arg) => {
     const [id, value] = String(arg).split('|');

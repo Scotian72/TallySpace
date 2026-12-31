@@ -3668,7 +3668,9 @@ export default class UIController {
         ${station.payroll.vacancies ? control('station-staff', 'Hire ' + station.payroll.vacancies + ' volunteers · ' + money(station.payroll.signing), station.morale <= 30 ? 'Restore morale above 30%' : null) : ''}
         <p>Visiting carriers · ${station.visits??0} services · ${money(station.visitIncome??0)} earned</p>
         <p class="subtext">Each visit uses two finished parts. Keep the workshop online with 36 staff and 55% integrity. Powers with standing 45 or higher can pay for service when they win work.</p>
-        ${control('station-visitors',station.visitors?'Stop visiting repairs':'Service visiting carriers')}
+        ${active.colony?.opened?`<p>Cargo handling · ${station.handled??0} jobs · ${money(station.handlingIncome??0)} earned</p>
+        <small>Carriers with 35+ standing can spend 32% of a winning order here. Open docking needs 24 staff, 55% integrity, 60% health, 65% habitat, 50% approval and no shortages or blockade. Up to one load per two residents and four staff, ten per 28 days.</small>`:''}
+        ${control('station-visitors',station.visitors?'Close carrier services':'Open carrier services')}
         <p>Station integrity ${station.integrity}% · ${station.parts}/${station.factory.output} finished parts · ${station.made} made · ${station.sold} sold by fleet for ${money(station.income)}</p>
         <p class="subtext">Each batch uses ${station.factory.metals} metals and ${station.factory.water} water to make ${station.factory.parts} parts. ${station.factoryBlocker ? esc(station.factoryBlocker) : `Next batch on day ${station.nextBatch}.`}</p>
         <p class="subtext">Staging buyer has ${money(station.buyer)} left. Suppliers can carry booked surplus on their return. Load surplus into the flagship to sell at other ports.</p>
@@ -5542,10 +5544,11 @@ export default class UIController {
         </select></label>
         ${onWayControl(entry, disabled || row.radio)}
         <label>Job search <select data-action="fleet-order" data-ship="${esc(id)}" data-field="search" ${disabled || row.radio ? 'disabled' : ''}>
-          <option value="local" ${entry.orders.search!=='broker'?'selected':''}>Free listings</option>
+          <option value="local" ${entry.orders.search==='local'?'selected':''}>Free listings</option>
+          <option value="civilian" ${entry.orders.search==='civilian'?'selected':''}>Civilian fallback</option>
           <option value="broker" ${entry.orders.search==='broker'?'selected':''}>Broker · ${money(FLEET_RULES.brokerFee)} per search</option>
         </select></label>
-        <small>${FLEET_RULES.extraOffers} extra leads per independent search. Fees apply even without a booking. Approval orders use free listings. Search fees to date · ${money(entry.totals.brokerFees ?? 0)}.</small>
+        <small>Civilian fallback checks regional depots and other local jobs after an empty board. The broker charges for ${FLEET_RULES.extraOffers} extra leads even without a booking. Approval orders use free listings. Search fees to date · ${money(entry.totals.brokerFees ?? 0)}.</small>
         <label>Work focus <select data-action="fleet-order" data-ship="${esc(id)}" data-field="focus" ${disabled || focusIssue ? 'disabled' : ''}>
           ${focusOptionsFor(ship).map((focus) => `<option value="${esc(focus)}" ${entry.orders.focus === focus ? 'selected' : ''}>${esc(focusLabel(focus))}</option>`).join('')}
         </select></label>
@@ -5966,6 +5969,8 @@ export default class UIController {
       ${this.shipCompanyPanel(s, e.id)}
       ${this.flightDeckPanel(s, e.id)}
       <h3>Standing orders</h3>
+      ${s.comms.packets.filter(p=>!p.cancelled&&p.action==='fleet-order'&&p.target===e.id).map(p=>
+        `<p class="subtext">Order in transit · ${esc(p.message)}. Current orders remain in effect until delivery.</p>`).join('')}
       ${millControls(s,e,select,esc)}
       ${s.fleetTheftRisk(e) ? '<p class="warning">This captain has lost confidence in you, and enough hands side with them to take the ship. Change the captain or reduce their authority before they leave.</p>' : ''}
       ${survey==='deep-survey'?'<p class="subtext">Deep survey team · orders and findings under Region map on the Bridge.</p>':survey ? '<p class="subtext">Assigned to a survey expedition. Orders and recall are under Survey leads on the Bridge.</p>' : ''}
@@ -5976,10 +5981,16 @@ export default class UIController {
       <div class="fleet-orders">
         <label>Captain’s authority${select('authority', Object.entries(COMMAND_AUTHORITY).map(([key, item]) => [key, item.label]), orders.authority)}</label>
         <label>Daily spending limit${select('spendLimit', captainSpendOptions(), orders.spendLimit ?? '')}</label>
+        <label>Minimum broker net${select('minimumNet', [0,100,250,500,1000].map(n=>[n,n?money(n)+'/day':'Any positive trip']), orders.minimumNet)}
+          <small>Set a minimum to include a day alongside and stop empty searches. Crew and berth bills continue while waiting.</small></label>
+        <label>Dispute dismissals${select('dismissals', [['owner','Owner only'],['captain','Allow within budget']], orders.dismissals)}
+          <small>Includes severance. Losing a hand can prevent departure.</small></label>
+        <label>Watch debriefs${select('debrief', [['owner','Ask me'],['listen','Hear the crew'],['relief','Fund relief if affordable']], orders.debrief)}
+          <small>Relief costs one day of pay per person, at least 60 GT. Over budget, the captain listens. You handle their own case and any change in pay.</small></label>
         <label>Work${select('focus', focusOptionsFor(ship).map((f) => [f, focusLabel(f)]), orders.focus)}</label>
         ${onWayControl(e, s.isOver || locksOrder('backload'))}
-        <label>Job search${select('search', [['local','Free listings'],['broker','Broker · '+money(FLEET_RULES.brokerFee)+' per search']], orders.search)}
-          <small>${FLEET_RULES.extraOffers} extra leads, charged even if none fit. Free listings only on approval orders. ${money(e.totals.brokerFees ?? 0)} paid to date.</small></label>
+        <label>Job search${select('search', [['local','Free listings'],['civilian','Civilian fallback'],['broker','Broker · '+money(FLEET_RULES.brokerFee)+' per search']], orders.search)}
+          <small>${orders.search==='civilian'?'After an empty board, check regional depots, passengers and survey work within your limits. No search fee.':FLEET_RULES.extraOffers+' extra broker leads, charged even if none fit.'} Free listings only on approval orders. ${money(e.totals.brokerFees ?? 0)} paid to date.</small></label>
         <label>Risk${select('risk', Object.entries(RISK_POLICIES).map(([k, p]) => [k, `${p.label} (${p.minChance}%+ odds)`]), orders.risk)}</label>
         <label>Repair below${select('repairBelow', REPAIR_THRESHOLDS.map((n) => [n, `${n}%`]), orders.repairBelow)}</label>
         <label>Crew${select('staffing', Object.entries(STAFFING).map(([k, p]) => [k, p.label]), orders.staffing)}

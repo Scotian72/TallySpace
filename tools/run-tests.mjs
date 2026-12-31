@@ -10706,6 +10706,8 @@ test('CW1 a freight company can add security work, sell the freighter and keep t
   let g = newFleetCommandGame({ seed: 1001, shipCount: 3, hulls: ['mule', 'warden'] });
   const [freighter, escort] = g.fleet;
   const captain = escort.ship.captain.name;
+  // Retain the original full delegation of crew disputes on both vessels.
+  for(const e of g.fleet)assert.ok(g.setFleetOrder(e.id,'dismissals','captain').ok);
   // Keep the original pure focus comparison free of extra work between jobs.
   assert.ok(g.setFleetOrder(freighter.id, 'backload', 'off').ok);
   assert.ok(g.setFleetOrder(freighter.id, 'focus', 'freight').ok);
@@ -14450,12 +14452,24 @@ function testOffice(){
  p.station.nextWarning=g.day+250;
  return g;
 }
+// An event can arrive at the end of the final day of a fixture. Resolve it
+// through normal controls before giving another order, without adding a day.
+function answerBeforeOrders(g){
+  for(let i=0;i<10;i++){
+    if(g.pendingEvent)g.chooseEventOption(g.pendingEvent.options.findIndex(o=>!o.disabledReason));
+    else if(g.pendingFleetCall)g.chooseFleetCallOption(g.pendingFleetCall.recommended);
+    else if(g.pendingCombat)g.combatRound('run');
+    else return;
+  }
+  assert.fail('Unresolved decision before fixture orders');
+}
 function workDays(g,n){
  for(let day=0;day<n;day++){
    const p=g.outposts.project;
    Object.assign(p.stores,g.getOutpostView().active.target);
    if(p.colony.opened) Object.assign(p.colony.stock,COLONY_RULES.surface);
    play(g,1);
+   answerBeforeOrders(g);
  }
 }
 function officeDo(g,input){
@@ -16554,6 +16568,7 @@ function blockadeYear({ plant, protect, passage, delegated = false, repairs = tr
       assert.ok(act('tender-award',t.id + ':' + offer.id).ok);
     }
     if (passage && day === 20) {
+      answerBeforeOrders(g);
       const t = board().tenders.history[0];
       assert.equal(board().blockade.deal,null);
       landed = t.delivered;
@@ -24077,6 +24092,197 @@ test('WARD45 mail shows actual travel time and distinguishes missed replies from
   assert.equal(deliveryTiming(letter,320),'1 day 1h 3m in transit · Window closed');
   assert.equal(deliveryTiming(letter,319),'1 day 1h 3m in transit · Until day 319');
   assert.equal(deliveryTiming({sent:1440,received:1452},3),'');
+});
+
+test('XB1 a delegated captain refers personal raises and counteroffers to the owner',()=>{
+  const {g,e}=dockedFleet();
+  const c=e.ship.captain, wage=c.wage, cash=g.company.cash;
+  assert.ok(wage>0);
+  assert.ok(g.setFleetOrder(e.id,'calls','captain').ok);
+  for(const id of ['captain-raise','captain-poached']){
+    startFleetCall(g,e,id);
+    assert.equal(g.pendingFleetCall,null);
+    assert.equal(e.ship.captain,c);
+    assert.equal(c.wage,wage);
+    assert.equal(g.company.cash,cash);
+    assert.match(e.reports[0],/Terms unchanged/);
+  }
+});
+
+test('XB2 delegated calls count against routine limits, unaffordable customs fees cause detention',()=>{
+  const {g,e}=dockedFleet();
+  const cash=g.company.cash;
+  g.setFleetOrder(e.id,'calls','captain');
+  e.orders.spendLimit=0;
+  startFleetCall(g,e,'sealed-cargo-traced',{here:'Canaan',day:1});
+  assert.equal(g.company.cash,cash);
+  assert.equal(e.holdUntil,g.day+3);
+  e.orders.spendLimit=5000;
+  startFleetCall(g,e,'sealed-cargo-traced',{here:'Canaan',day:1});
+  const paid=cash-g.company.cash;
+  assert.ok(paid>0&&paid<=5000);
+  assert.equal(e.dailySpend.amount,paid);
+  assert.equal(roundTrip(g).fleet[0].dailySpend.amount,paid);
+});
+
+test('XB3 captain limits persist and malformed orders restore owner review',()=>{
+  const {g,e}=dockedFleet();
+  for(const [k,v] of [['minimumNet',100],['debrief','relief']]){
+    assert.ok(g.setFleetOrder(e.id,k,v).ok);
+    assert.equal(g.setFleetOrder(e.id,k,'invalid').ok,false);
+    assert.equal(roundTrip(g).fleet[0].orders[k],v);
+  }
+  e.orders.debrief='spend';e.orders.minimumNet=-10;
+  const o=roundTrip(g).fleet[0].orders;
+  assert.equal(o.debrief,'owner');assert.equal(o.minimumNet,0);
+});
+
+test('XB4 local reviews leave the captain to HQ and never spend twice',async()=>{
+  const {localReview}=await import('../src/engine/CrewSafety.js');
+  const {rememberJob}=await import('../src/engine/CrewJobMemory.js');
+  const {g,e}=dockedFleet(), c=e.ship.captain;
+  const crew=g.company.availableCrew.find(x=>!x.isFounder);
+  e.crew=[c,crew];e.orders.debrief='relief';
+  let paid=0;
+  for(const amount of [0,10000]){
+    rememberJob(g.day,e.crew,e.ship,{id:'CT-'+amount,origin:'new-canaan',destination:'arclight-yard',type:'Freight'},'FAILURE',{actor:c});
+    const run=()=>localReview(g,e,amount,cost=>{paid+=cost;});
+    assert.equal(run().length,1);
+    assert.equal(run().length,0);
+    assert.ok(!c.crewJobs[0].response);
+    assert.equal(crew.crewJobs[0].response,amount?'backed':'heard');
+    assert.equal(paid,amount?Math.max(60,g.crewDailyPay(crew,e)):0);
+  }
+});
+
+test('XB5 governor shifts protect reserves, honour prior spending and stop on release',async()=>{
+  const {advance}=await import('../src/engine/Governor.js');
+  const g=gridColony(),p=g.outposts.project;
+  const decide=v=>g.outpostAction('council',v).ok;
+  assert.equal(decide('continuity:5000'),false);
+  appoint(g,'hire:governor:1','floor:250000','continuity:2500');
+  const b=p.cabinet.continuity;
+  p.station.staff=48;p.station.integrity=100;p.stores.water=6;p.stores.food=5;
+  const act=(room=2)=>advance(g,p,1,()=>{},cost=>{g.company.cash-=cost;},()=>room);
+  g.company.cash=250000;
+  act();assert.equal(b.spent,0);
+  g.company.cash+=1000;
+  act(0);assert.equal(b.spent,0);
+  act();assert.equal(b.spent,132);
+  assert.deepEqual([p.stores.water,p.stores.food,g.company.cash],[7,7,250868]);
+  b.spent=2499;
+  act();assert.equal(b.spent,2499);
+  appoint(g,'continuity:0','continuity:2500');
+  assert.equal(roundTrip(g).outposts.project.cabinet.continuity.spent,2499);
+  appoint(g,'release:governor');
+  assert.equal(b.limit,0);
+});
+
+test('XB6 terminal work needs healthy residents, a real carrier budget and an open port',async()=>{
+  const {terminalCapacity,handleCargo}=await import('../src/engine/PowerIndustry.js');
+  const g=gridColony(),p=g.outposts.project;
+  p.online=true;Object.assign(p.station,{visitors:true,staff:48,integrity:100});
+  Object.assign(p.colony,{population:16,approval:80,shortages:[],health:100,habitat:100});
+  assert.equal(terminalCapacity(g,p),8);
+  p.drillUntil=g.day+3;
+  assert.equal(terminalCapacity(g,p),0);delete p.drillUntil;
+  p.colony.shortages.push('food');assert.equal(terminalCapacity(g,p),0);
+  p.colony.shortages=[];
+  const cash=g.company.cash,sales=p.accounts.totals.sales,a={cash:120000,spending:0};
+  assert.equal(handleCargo(g,p,a,10000),false);
+  a.cash+=5000;
+  assert.ok(handleCargo(g,p,a,10000));
+  assert.deepEqual([a.cash,a.spending,g.company.cash-cash,p.accounts.totals.sales-sales],[121800,3200,3200,3200]);
+  assert.equal(roundTrip(g).outposts.project.station.handlingIncome,3200);
+});
+
+test('XB7 dismissals require distinct authority and room for the full severance',()=>{
+  for(const [allow,cap] of [[false,5000],[true,0],[true,5000]]){
+    const g=newFleetCommandGame({shipCount:2,hulls:['warden']}),e=g.fleet[0];
+    assert.ok(g.setFleetOrder(e.id,'calls','ask').ok);
+    assert.ok(e.crew.length>=3);
+    if(allow)assert.ok(g.setFleetOrder(e.id,'dismissals','captain').ok);
+    e.orders.spendLimit=cap;
+    const n=e.crew.length,cash=g.company.cash;
+    assert.ok(startFleetCall(g,e,'fleet-crew-dispute'));
+    assert.ok(g.delegateFleetCall().ok);
+    assert.equal(n-e.crew.length,allow&&cap?1:0);
+    assert.ok(cash-g.company.cash<=cap);
+    if(allow&&cap)assert.equal(e.dailySpend.amount,cash-g.company.cash);
+  }
+});
+
+test('XB8 paid terminal work is limited by actual labour and available orders',async()=>{
+  const {terminalCapacity}=await import('../src/engine/PowerIndustry.js');
+  const g=gridColony(),p=g.outposts.project;
+  p.online=true;Object.assign(p.station,{visitors:true,staff:24,integrity:100});
+  Object.assign(p.colony,{population:34,approval:80,shortages:[],health:100,habitat:100});
+  assert.equal(terminalCapacity(g,p),6);
+  p.station.staff=48;assert.equal(terminalCapacity(g,p),10);
+  p.station.visitors=false;assert.equal(terminalCapacity(g,p),0);
+});
+
+test('XB9 an open settlement earns carrier fees over a year, with matching bills and deliveries',()=>{
+  function year(open){
+    let g=matureSluice();
+    g.company.cash=2000000;
+    for(const id of Object.keys(g.powers.accounts))g.factions.standing[id]=80;
+    const act=(key,value)=>assert.ok(g.outpostAction(key,value).ok,key);
+    act('industry','fuelPlant');
+    act('protect-stores');
+    appoint(g,'hire:governor:1','repairs:4500','continuity:5000');
+    if(open)act('station-visitors');
+    const before={...g.outposts.project.accounts.totals};
+    const start=g.day;
+    for(let i=0;i<365;i++){
+      play(g,1);
+      if(i===179)g=roundTrip(g);
+      assert.deepEqual(fleetInvariants(g),[]);
+    }
+    const p=g.outposts.project;
+    assert.equal(g.day-start,365);
+    const change=k=>p.accounts.totals[k]-before[k];
+    const costs=['station','colony','supplies','freight','repairs','watch'].reduce((n,k)=>n+change(k),0);
+    const result={open,handled:p.station.handled??0,receipts:p.station.handlingIncome??0,costs,net:change('sales')-costs,residents:p.colony.population,health:p.colony.health};
+    if(process.env.PRINT_TERMINAL)console.log(JSON.stringify(result));
+    return result;
+  }
+  const closed=year(false),open=year(true);
+  assert.equal(closed.receipts,0);
+  assert.ok(open.receipts>0 && open.handled<=140);
+  assert.ok(open.net>closed.net);
+});
+
+test('XB10 civilian work is opt-in, survives reload and respects holds and approval',()=>{
+  const g=newFleetCommandGame({seed:38101,shipCount:3,hulls:['kestrel','mule']});
+  for(const e of g.fleet){
+    assert.equal(e.orders.search,'local');
+    assert.ok(g.setFleetOrder(e.id,'search','civilian').ok);
+    assert.ok(g.setFleetOrder(e.id,'minimumNet',100).ok);
+    assert.ok(g.setFleetOrder(e.id,'debrief','listen').ok);
+    assert.ok(g.setFleetOrder(e.id,'spendLimit',5000).ok);
+    assert.ok(g.setFleetOrder(e.id,'hold',false).ok);
+  }
+  const guarded=roundTrip(g);
+  for(const [i,e] of guarded.fleet.entries()){
+    assert.equal(e.orders.search,'civilian');
+    assert.ok((i?guarded.setFleetOrder(e.id,'hold',true):guarded.setFleetOrder(e.id,'authority','approval')).ok);
+  }
+  play(guarded,14);
+  // A dockside radio event can pay even if neither ship sails.
+  assert.ok(guarded.fleet.every(e=>!e.ship.travelPlan&&!e.ship.activeContract&&e.ship.location==='new-canaan'
+    && Object.values(e.jobs).every(n=>n===0)));
+  for(let i=0;i<180;i++){
+    play(g,1);
+    const ship=g.fleet.find(e=>e.reports.some(l=>l.includes('Civilian desk')));
+    if(!ship)continue;
+    assert.ok(ship.ship.travelPlan);
+    assert.ok(ship.ship.activeContract);
+    assert.ok(ship.dailySpend.amount<=5000);
+    assert.deepEqual(fleetInvariants(roundTrip(g)),[]);
+    return;
+  }
+  assert.fail('No civilian fallback work booked');
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });

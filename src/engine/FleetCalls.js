@@ -4,14 +4,15 @@ import { protectedDays } from '../data/fieldEquipment.js';
 // A pending call pauses the calendar the same way a choice event does.
 import { formatTallies, formatSignedTallies } from '../currency.js';
 import { FLEET_CALLS, fleetCallsById, TEMPERAMENTS, temperamentOf, DISPUTE_REASONS } from '../data/fleetCalls.js';
-import { noteInjury } from './Growth.js';
+import { noteInjury, marketWage } from './Growth.js';
 import { FLEET_RULES as F } from '../data/shipyard.js';
 import { remainingSupplyFuel } from './FrontierOutpost.js';
 import { DIFFICULTIES } from '../data/rules.js';
 import { systemById } from '../data/systems.js';
 import { modValue } from './Modifiers.js';
 import { securityOf } from './Reach.js';
-import { fleetView, getFleetShip, report, spend, earn, promoteCaptain } from './Fleet.js';
+import { reserveBalance } from './CashPlan.js';
+import { fleetView, getFleetShip, report, spend, earn, promoteCaptain, fundsToday, operatingSpend } from './Fleet.js';
 
 import * as Dispatch from './Dispatches.js';
 export function distressFuel(s, entry) {
@@ -132,6 +133,10 @@ export function startFleetCall(s, entry, callId, origin = null, ctx = null) {
   let recommended = call.options.findIndex((o, i) => !options[i].disabledReason && (o.rec ?? []).includes(temperament));
   if (recommended < 0) recommended = options.findIndex((o) => !o.disabledReason);
   if (callId === 'fleet-distress' && recommended === 0 && distressFuel(s, entry)?.margin < 0 && !options[1].disabledReason) recommended = 1;
+  // A recommendation is advice to the owner, never permission to set one's own pay.
+  if (call.paidCaptainOnly && s.crewDailyPay(captain,entry) >= marketWage(captain)) {
+    recommended = callId === 'captain-raise' ? 2 : 1;
+  }
   options.forEach((o, i) => { o.recommended = i === recommended; });
   entry.lastCallDay = s.day;
   entry.callHistory = [...(entry.callHistory ?? []), call.id].slice(-6);
@@ -160,7 +165,46 @@ export function resolveFleetCall(s, optionIndex, { delegated = false } = {}) {
     s.pendingFleetCall = null;
     return { ok: true, message: 'The call is closed. The captain has no daily wage to renegotiate.' };
   }
-  const index = Number(optionIndex);
+  let index = Number(optionIndex);
+  if (delegated) {
+    // Keep the actual decision local, including when the owner is out of contact.
+    // Test the worst outcome before attempting a check. No rerolls on a bad result.
+    const available = Math.min(fundsToday(s,entry), s.company.cash -
+      Math.max(F.cashReserve, reserveBalance(s)) - s.getWageArrears().total);
+    const eligible = i => {
+      const o = call.options[i];
+      if (!o || pending.options[i]?.disabledReason || o.check?.owner || call.paidCaptainOnly) return false;
+      return (o.check ? [o.failure,o.success] : [o.effects]).every(effect => {
+        const fx = typeof effect === 'function' ? effect(s,entry,pending.ctx) : effect;
+        if (fx?.captainWage) return false;
+        if (fx?.dismiss) {
+          const c=entry.crew.find(person=>person.name===pending.ctx[fx.dismiss]);
+          return entry.orders.dismissals==='captain' && c && c!==entry.ship.captain &&
+            s.crewDailyPay(c,entry)*s.severanceDays(c,F.severanceDays)<=available;
+        }
+        const cost = -Math.round((fx?.cash ?? 0) * DIFFICULTIES[s.difficulty].eventSeverity);
+        return cost <= 0 || cost <= available;
+      });
+    };
+    if (!eligible(index)) index = call.options.findIndex((_,i)=>eligible(i));
+    if (index < 0) {
+      s.pendingFleetCall = null;
+      const c = entry.ship.captain;
+      if (call.paidCaptainOnly && c) {
+        const rec = captainRecord(c,s.day,entry.id);
+        rec.lastRaiseDay = s.day;
+        remember(rec,s.day,'Referred pay to the owner.');
+        const message = pending.title+' · '+pending.text+' Terms unchanged. Review pay in Crew.';
+        report(s,entry,message);
+        return {ok:true,message,changes:[]};
+      }
+      // No affordable settlement (e.g. customs). Detention costs time instead.
+      entry.holdUntil = Math.max(entry.holdUntil??0,s.day+3);
+      const message = pending.title+' · beyond authority. Held for three days without payment.';
+      report(s,entry,message);
+      return {ok:true,message,changes:[]};
+    }
+  }
   const option = call.options[index];
   const view = pending.options[index];
   if (!option || !view) return { ok: false, message: 'Unknown option.' };
@@ -199,7 +243,7 @@ export function resolveFleetCall(s, optionIndex, { delegated = false } = {}) {
     const what = effects.memory ? effects.memory.replace('{here}', ctx.here) : `${pending.title}: ${view.label.toLowerCase()}`;
     remember(rec, s.day, `${what[0].toUpperCase()}${what.slice(1)} (${how}${outcome ? `, ${outcome}` : ''}).`);
   }
-  const changes = applyFleetEffects(s, entry, effects, ctx, rec);
+  const changes = applyFleetEffects(s, entry, effects, ctx, rec, delegated);
   if (rec && trustDelta) changes.push(`${pending.captain}'s trust ${trustDelta > 0 ? '+' : ''}${trustDelta}`);
   if (rec && rec.trust <= F.resignAt && entry.ship.captain === captain && !captain.resigning) {
     captain.resigning = true;
@@ -219,7 +263,7 @@ export function resolveFleetCall(s, optionIndex, { delegated = false } = {}) {
   return { ok: true, message: text, outcome, changes };
 }
 
-function applyFleetEffects(s, entry, fx, ctx, rec) {
+function applyFleetEffects(s, entry, fx, ctx, rec, delegated) {
   const changes = [];
   const { ship } = entry;
   const severity = DIFFICULTIES[s.difficulty]?.eventSeverity ?? 1;
@@ -229,7 +273,7 @@ function applyFleetEffects(s, entry, fx, ctx, rec) {
 
   if (fx.cash) {
     const amount = Math.round(fx.cash < 0 ? fx.cash * severity : fx.cash);
-    if (amount >= 0) earn(s, entry, amount); else spend(s, entry, -amount, 'otherExpense');
+    if (amount >= 0) earn(s, entry, amount); else (delegated ? operatingSpend : spend)(s, entry, -amount, 'otherExpense');
     changes.push(formatSignedTallies(amount));
   }
   if (fx.fuel) {
@@ -279,7 +323,7 @@ function applyFleetEffects(s, entry, fx, ctx, rec) {
     const c = byName(ctx[fx.dismiss]);
     if (c && c !== captain && !c.dismissAtBerth) {
       const severance = s.crewDailyPay(c, entry) * s.severanceDays(c,F.severanceDays);
-      spend(s, entry, severance, 'otherExpense');
+      (delegated ? operatingSpend : spend)(s, entry, severance, 'otherExpense');
       if (atFrontierWithoutPort(s, entry)) {
         c.dismissAtBerth = true;
         changes.push(`${c.name} will sign off at a serviced port (${formatTallies(severance)} severance paid)`);

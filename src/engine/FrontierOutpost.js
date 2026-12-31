@@ -793,7 +793,7 @@ function advanceProject(s, project) {
   Incidents.advanceIncidents(s, project, (line) => note(s, project, line));
   Colony.advanceColony(s, project, (line) => note(s, project, line), caps);
   if(project.colony?.opened)Governor.advance(s,project,Colony.profile(project).melt,
-    line=>note(s,project,line),(cost,field)=>pay(s,project,cost,field));
+    line=>note(s,project,line),(cost,field)=>pay(s,project,cost,field),good=>missing(project,good));
   if(project.cabinet?.supplies.limit) Tenders.governorSupply(s,project,shipRoute(project.port),
     good=>missing(project,good),line=>note(s,project,line));
 }

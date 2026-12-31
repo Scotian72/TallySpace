@@ -11,7 +11,7 @@ import * as BoardFunds from './BoardFunds.js';
 import { companyCanPost } from './CompanyMarket.js';
 import { concern, objectToJob, reconcile } from './CrewRequests.js';
 import * as Duty from './AccordDuty.js';
-import { sendDebrief, safetyBlocker, safetyUpdate, safetyUpdateLines } from './CrewSafety.js';
+import { localReview, sendDebrief, safetyBlocker, safetyUpdate, safetyUpdateLines } from './CrewSafety.js';
 import { noteJobMoment, rememberJob } from './CrewJobMemory.js';
 import { recordCrewRelations } from './CrewRelations.js';
 import { fitRepair } from './Industry.js';
@@ -121,6 +121,7 @@ export function defaultOrders() {
   return {
     focus: 'any', search: 'local', backload: 'focus', risk: 'steady', repairBelow: 60, staffing: 'lean', hold: false, sendTo: null, calls: 'ask',
     authority: 'independent', workRegion: null, dispatch: null, spendLimit: null,
+    dismissals: 'owner', debrief: 'owner', minimumNet: 0,
     trainee: null, trainingOdds: DEFAULT_TRAINING_ODDS
   };
 }
@@ -128,8 +129,11 @@ export function defaultOrders() {
 export function normalizeOrders(raw = {}) {
   const o = { ...defaultOrders(), ...raw };
   if (!['focus','allow','off'].includes(o.backload)) o.backload = 'focus';
+  if (o.dismissals!=='captain') o.dismissals='owner';
+  if (!['owner','listen','relief'].includes(o.debrief)) o.debrief='owner';
+  if (![0,100,250,500,1000].includes(o.minimumNet)) o.minimumNet=0;
   Mill.normalize(o);
-  if (o.search !== 'broker') o.search = 'local';
+  if (!['civilian','broker'].includes(o.search)) o.search = 'local';
   if (!FOCUS_OPTIONS.includes(o.focus)) o.focus = 'any';
   if (!RISK_POLICIES[o.risk]) o.risk = 'steady';
   if (!REPAIR_THRESHOLDS.includes(o.repairBelow)) o.repairBelow = 60;
@@ -877,14 +881,27 @@ export function setFleetOrder(s, entryId, field, value) {
   const o = entry.orders;
   const name = entry.ship.name;
   switch (field) {
+    case 'dismissals':
+      if (!['owner','captain'].includes(value)) return s.say('Unknown dismissal policy.',false);
+      o.dismissals=value;
+      return s.say(name+(value==='captain'?' may dismiss crew in disputes within budget.':' will leave dismissal decisions to you.'));
+    case 'debrief':
+      if (!['owner','listen','relief'].includes(value)) return s.say('Unknown debrief policy.',false);
+      o.debrief=value;
+      return s.say(name+' · watch debriefs updated.');
+    case 'minimumNet':
+      if (![0,100,250,500,1000].includes(value)) return s.say('Choose a daily earnings target.',false);
+      o.minimumNet=value;
+      return s.say(name+' · broker work must clear '+formatTallies(value)+'/day.');
     case 'backload':
       if (!['focus','allow','off'].includes(value)) return s.say('Unknown cargo order.', false);
       o.backload = value;
       return s.say(name + (value === 'off' ? ' will skip freight on positioning legs.'
         : ' will check for freight on the way, within the captain’s authority.'));
     case 'search':
-      if (!['broker','local'].includes(value)) return s.say('Unknown broker instruction.', false);
+      if (!['broker','local','civilian'].includes(value)) return s.say('Unknown broker instruction.', false);
       o.search = value;
+      if(value==='civilian')return s.say(name+' will check the regional civilian desk before waiting.');
       return s.say(name + (value === 'broker' ? ' can spend ' + formatTallies(F.brokerFee) +
         ' per independent search, even if no offer fits.' : ' will use free listings only.'));
     case 'focus': {
@@ -1467,7 +1484,7 @@ function portDay(s, entry, view,desk) {
   if (here.wild && FrontierFreight.runShip(s, entry)) return;
   if (here.wild) return Demand.returnFrontierShip(s, entry);
   const mine=s.getMiningAssignment(entry.id);
-  const floor=entry.mill || mine && s.mining.claims[mine].orders.policy!=='fixed' ? reserveBalance(s) : 0;
+  const floor=reserveBalance(s);
   const spare = () => Math.min(s.company.cash - Math.max(F.cashReserve,floor), fundsToday(s, entry));
   const service = ServiceRoutes.routeAssignment(s, entry);
   const onOreRoute = SupplyChain.onOreRoute(s, entry);
@@ -1675,6 +1692,10 @@ export function launchReplacement(s,entry,offer){
   contract.advance=Math.round(view.getContractPayout(contract)*CONTRACT_ADVANCE_SHARE);
   launchConsignedFreight(s,entry,plan,contract);
   earn(s,entry,contract.advance);
+  if(offer.civilian){
+    report(s,entry,'Civilian desk · '+contract.type+' to '+systemById[plan.to].short+' · projected '+formatTallies(offer.daily)+'/day including departure.',false);
+    return;
+  }
   report(s,entry,'Accepted '+contract.type+' to '+systemById[plan.to].short+(Duty.assigned(s,entry)?'. HQ will review work on arrival.':'. Holding on arrival.'));
 }
 
@@ -1773,6 +1794,19 @@ function workBrokers(s,entry,view,relief=null) {
     reportApprovals(s,entry,added);
     return;
   }
+  // Paid fallback only after the ordinary board comes up empty. Use the
+  // same funded depot inventory, crew veto and voyage plan as HQ recovery.
+  if(!ranked.length && orders.search==='civilian' && !s.getWageArrears().total){
+    const floor=Math.max(F.cashReserve,reserveBalance(s));
+    const offer=replacementJob(s,entry,fundsToday(s,entry),floor,{
+      id:null,civilian:true,depots:true,recovery:{until:Infinity},odds:0,minimum:0,
+      emptySafe:false,pairMode:'off',dayFloor:Math.max(1,orders.minimumNet)
+    });
+    if(offer){
+      launchReplacement(s,entry,{...offer,civilian:true});
+      return;
+    }
+  }
   if (ranked.length) {
     for (const offer of ranked) {
       if (depart(s, entry, view, offer.contract.destination, offer.contract, offer.contract.durationDays, null, { protectReserve: true })) {
@@ -1783,7 +1817,7 @@ function workBrokers(s,entry,view,relief=null) {
     return;
   }
   entry.idleDays += 1;
-  if (entry.idleDays >= F.idleDaysBeforeMoving && dispatch?.mode !== 'port') {
+  if (!orders.minimumNet && entry.idleDays >= F.idleDaysBeforeMoving && dispatch?.mode !== 'port') {
     // Keep quoting local work during the cooldown. Never throttle paid
     // voyages, a distress response, or an owner's explicit course.
     if (entry.lastSearchDay && s.day - entry.lastSearchDay < 14) return;
@@ -1938,6 +1972,10 @@ export function evaluateOffer(s, entry, view, contract, onWay = false, onDecline
   const costs = view.getVoyageFuel(days) * Reach.fuelPriceOf(s, ship.location) + (view.dailyWages + Watches.wages(ship)) * days + Regions.tollFor(s, ship.location, contract.destination, ship) + (stores?.cost ?? 0) + Watches.rationEstimate(s, ship, days);
   const net = payout * (chance / 100 + 0.55 * pPartial) + advance * pFail - costs;
   if (net <= 0) return decline("Voyage costs exceed expected pay");
+  // A broker search also costs a day alongside. Do not waive a captain's
+  // minimum for an uncertain outcome or treat the daily limit as income.
+  const afterBerth = net - fleetBerth(s,ship) - view.dailyWages - Watches.wages(ship);
+  if (orders.minimumNet && afterBerth < orders.minimumNet*(days+1)) return decline('Below daily earnings order');
   return { contract, chance, days, payout, net: Math.round(net), perDay: net / days };
 }
 
@@ -2338,6 +2376,11 @@ function resolveFleetContract(s, entry, view, mods) {
   bookWorkSettlement(s, contract.type, paid, result);
   recordCrewRelations(s, entry.crew.filter(c=>c.isFit), result, contract.type, contract.risk, contract.crewMoments);
   rememberJob(s.day, entry.crew, ship, contract, result, { actor: decider });
+  if(entry.orders.debrief && entry.orders.debrief!=='owner'){
+    const available=Math.min(fundsToday(s,entry),s.company.cash-Math.max(F.cashReserve,reserveBalance(s))-s.getWageArrears().total);
+    const reviews=localReview(s,entry,available,cost=>operatingSpend(s,entry,cost,'otherExpense'));
+    if(reviews.length)report(s,entry,'Watch debrief · '+reviews.join(', '));
+  }
   sendDebrief(s,entry);
   ship.totalMissionsCompleted += 1;
   ship.historyLog.unshift(`Day ${s.day}: ${contract.type} resolved as ${result}.`);

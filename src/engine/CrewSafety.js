@@ -133,6 +133,28 @@ export function reviewStatement(job) {
   return job.response ? `Day ${job.responseDay} · ${RESULT[job.response]}` : '';
 }
 
+// The officer hears the watch in person. The owner's delayed reply remains
+// necessary for the captain's own grievance and any request left to HQ.
+export function localReview(s, entry, available, charge) {
+  const policy=entry.orders.debrief;
+  const captain=entry.ship.captain;
+  if (!captain?.isFit || !['listen','relief'].includes(policy)) return [];
+  const lines=[];
+  for(const person of entry.crew){
+    const job=person.crewJobs?.[0];
+    if(person===captain || !canReview(person) || job?.day!==s.day || !reviewOpen(job,s.day))continue;
+    const cost=Math.max(60,s.crewDailyPay(person,entry));
+    const cover=policy==='relief' && cost<=available;
+    if(cover){ charge(cost); available-=cost; }
+    const response=cover?'backed':'heard';
+    addressJob(person,job,response,s.day);
+    rememberCrewDebrief(s,person,response,port(job.to));
+    if(!shouldGiveNotice(person,s.day))delete person.safetyNoticeDay;
+    lines.push(person.name+(cover?' · relief '+formatTallies(cost):policy==='relief'?' · heard, cover over limit':' · heard'));
+  }
+  return lines;
+}
+
 export function answerCrewReview(s, shipId, name, jobId, response) {
   const blocked = s.guard();
   if (blocked) return blocked;
