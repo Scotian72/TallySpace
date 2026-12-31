@@ -123,13 +123,13 @@ export function rivalNotice(s,esc){
   return `<div class="alert alert--info"><span>${esc(name)} is bidding on ${esc(q.type)} to ${esc(port(q.destination))}. Closes day ${q.expiryDay}.</span><button type="button" class="link-btn" data-action="hq-personnel" data-arg="forge-desk">See rival bids · ${bids.length}</button></div>`;
 }
 
-export function forgeDesk(s,esc){
+export function forgeDesk(s,esc,opened){
   const d=view(s);
   const button=(choice,key,label,disabled)=>`<button type="button" class="btn-secondary" data-action="forge" data-arg="${esc(key)}" data-choice="${choice}" ${disabled||s.guard()?'disabled':''}>${esc(label)}</button>`;
   const staff=[...s.company.crew,...s.fleet.flatMap(e=>e.crew),...(s.officeRoster()?.crew??[]),...s.shoreLeave.map(l=>l.person)]
     .filter(c=>!c.isFounder&&!c.isPartner&&!c.robot).sort((a,b)=>(b.forgeAccount?.saved??0)-(a.forgeAccount?.saved??0));
   const open=d.firms.filter(x=>!x.f.closed);
-  return `<details class="panel forge-desk" id="forge-desk" tabindex="-1" ${d.applications.length||open.length?'open':''}>
+  return `<details class="panel forge-desk" id="forge-desk" tabindex="-1" ${opened?'open':''}>
     <summary>${badge} The Forge · Galactic Bank · ${d.applications.length} ${d.applications.length===1?'proposal':'proposals'} · ${open.length} ${open.length===1?'operator':'operators'}</summary>
     <p>Company cash <strong>${money(s.company.cash)}</strong> · loan ${money(Math.ceil(s.loan.balance))}<br>Forge startup lending available · ${money(d.capital)}</p>
     <details><summary>Crew savings · ${staff.length} ${staff.length===1?'account':'accounts'}</summary>

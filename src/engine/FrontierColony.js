@@ -37,7 +37,7 @@ export function loadColony(s, project, saved) {
   const planned = day(saved?.planned, s.day);
   if (!project.station?.opened || !planned || planned < project.station.opened) return null;
   const colony = fresh(s);
-  Civic.restoreCivic(colony, saved);
+  Civic.restoreCivic(colony, saved, s.day);
   colony.planned = planned;
   colony.started = day(saved.started, s.day);
   if (colony.started < planned) colony.started = null;
@@ -457,6 +457,7 @@ export function forecastSurface(s, project, arrivals, capacity) {
   const orbit = {};
   let fuel = null;
   let offline = null;
+  const week=[];
   const end = s.day + forecastDays;
   for (let today = s.day + 1; today <= end; today++) {
     for (const cargo of arrivals) {
@@ -464,7 +465,8 @@ export function forecastSurface(s, project, arrivals, capacity) {
     }
     feedStationReserve(copy, capacity);
     const needed = depotNeeds(copy);
-    copy.online = !copy.arrears && !needs(stock, needed).length;
+    const missing=needs(stock,needed);
+    copy.online = !copy.arrears && !missing.length;
     if (copy.online) {
       for (const [good, count] of Object.entries(needed)) stock[good] -= count;
       stock.water = Math.min(capacity.water, stock.water + OUTPOST_SITES[copy.port].water);
@@ -480,11 +482,16 @@ export function forecastSurface(s, project, arrivals, capacity) {
       else for (const [good, units] of Object.entries(shuttle({ day: today }, copy, colony, () => {}, capacity) ?? {}))
         if (units) shuttleDay[good] ??= today;
     }
+    advanceLanding({day:today},copy,colony,()=>{});
     advanceCommunity({ day: today }, copy, colony, () => {});
+    if(week.length<7)week.push({day:today,online:copy.online,
+      cause:copy.online?'':copy.arrears?'unpaid upkeep':missing.join(', '),
+      population:colony.population,food:colony.stock.food,water:colony.stock.water,
+      medicine:colony.stock.medicine,shortages:[...colony.shortages]});
     for (const good of colony.shortages) shortages[good] ??= today;
     orbit[today] = { ...stock };
   }
-  return { shortages, shuttleDay, fuel, offline, through: end, orbit };
+  return { shortages, shuttleDay, fuel, offline, through: end, orbit,week };
 }
 
 export function colonyView(s, project) {

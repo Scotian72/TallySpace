@@ -4,6 +4,7 @@ import { businessCycle } from '../src/engine/BusinessCycle.js';
 import { prospectQuote } from '../src/engine/Mining.js';
 import { serviceBill } from '../src/engine/Solvency.js';
 import { towns } from '../src/engine/Territory.js';
+import { ORIGINS } from '../src/data/founding.js';
 import { INDUSTRIES } from '../src/data/powerIndustry.js';
 import fs from 'node:fs';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
@@ -83,8 +84,11 @@ function expand(bot,milestones,issues) {
 function play(id){
   const i=Math.floor(id/10),profile=profiles[id%10],seed=Number(process.env.CAREER_SEED_BASE??3731001)+id*1223,archetypeId=roles[i%roles.length],specialty=friends[i];
   const variant=['standard','no-trade','pass','seven','suite','no-port-work','fortnight','premium','no-yard','no-fleet'][i];
+  const origins=Object.keys(ORIGINS);
+  const origin=process.env.FAMILY_ORIGIN==='cycle'?origins[id%origins.length]:process.env.FAMILY_ORIGIN;
+  const pronouns=process.env.FAMILY_ORIGIN==='cycle'&&['uncle','brother'].includes(origin)?'he':'she';
   const start=newDerelictGame({seed,tiered:true,pacing:'long',difficulty:'normal',archetypeId,commandStyle:'Measured',
-    friend:{name:'Ari North',specialty,pronouns:'she',origin:process.env.FAMILY_ORIGIN}});
+    friend:{name:'Ari North',specialty,pronouns,origin}});
   assert.equal(start.day,1);assert.equal(start.campaignPace,'long');const bot = new Bot({snapshot:start.toSave(),seed:seed+500000,style:profile==='reckless'?'reckless':'careful',
     ignoreWreck:profile==='skiff' && process.env.PAIR_RECOVERY!=='1',trade:variant!=='no-trade',portWork:variant!=='no-port-work',passOpportunities:variant==='pass',
     workPolicy:profile==='miner'?'recovery':['public','outlaw','survey','recovery'].includes(profile)?profile:'mixed'});
@@ -93,9 +97,11 @@ function play(id){
   let previousLosses=0,previousMoves=0;
   // The older family exercise also hires relatives and grants leave. Keep
   // those choices out of a controlled comparison of one graduate hire.
-  bot.exerciseFamily=process.env.FAMILY_POLICY==='support';
-  bot.legacyPolicy=['support','selective'].includes(process.env.FAMILY_POLICY)?process.env.FAMILY_POLICY:null;
-  const meta={familyPolicy:bot.legacyPolicy,founding:s.legacy.origin,economy,id,profile,variant,origin:s.ship.location,startingLoan:s.loan.balance,seed,archetypeId,specialty,initial:s.company.cash,days};
+  bot.exerciseCabin=process.env.BOT_CABIN==='weekly'?'weekly':process.env.BOT_CABIN==='1';
+  bot.exerciseAcademy=process.env.BOT_ACADEMY==='1';
+  bot.exerciseFamily=['support','roster'].includes(process.env.FAMILY_POLICY);
+  bot.legacyPolicy=['support','selective','roster'].includes(process.env.FAMILY_POLICY)?process.env.FAMILY_POLICY:null;
+  const meta={cabin:bot.exerciseCabin,academy:bot.exerciseAcademy,familyPolicy:bot.legacyPolicy,founding:s.legacy.origin,economy,id,profile,variant,origin:s.ship.location,startingLoan:s.loan.balance,seed,archetypeId,specialty,initial:s.company.cash,days};
   if(profile==='miner')miner(bot,milestones,i);
   if(profile==='expansion')expand(bot,milestones,issues);
   if(profile==='freight')contractFilter(bot,['Freight','Passenger','Emergency Delivery','Courier']);
@@ -231,7 +237,7 @@ function play(id){
       const r=s.travel(hop);trace([hop,r.message]);if(r.ok)fix();
     };
   }
-  let minimum=7, first=null;
+  const ports=new Set(),checkpoints=[];let maxShips=1,low=s.company.cash;let minimum=7, first=null;
   const advance=s.advanceDay.bind(s);
   s.advanceDay=()=>{
     const prev=s.day;
@@ -240,6 +246,12 @@ function play(id){
     const r=advance();
     if(s.wageNotice && !prior){economy.petitions++;milestones.petition??=s.day;}
     if(prev===s.day)return r;
+    ports.add(s.ship.location); maxShips=Math.max(maxShips,s.fleet.length+Number(!s.comeback.ashore)); low=Math.min(low,s.company.cash);
+    if(s.comeback.ashore)milestones.ashore??=s.day;
+    if(maxShips>=2)milestones.two??=s.day;
+    if(s.loan.balance>0)milestones.financed??=s.day;
+    if((meta.startingLoan>0||milestones.financed)&&s.loan.balance===0)milestones.paid??=s.day;
+    if([31,91,181,366,731,1826,3651,5476,7301,7666].includes(s.day)) {checkpoints.push({day:s.day,cash:s.company.cash,loan:s.loan.balance,ports:ports.size,maxShips,low,ships:s.fleet.length+Number(!s.comeback.ashore),hq:!!s.companyHq.active,unread:s.cabin.letters.filter(m=>!m.read).length,talks:s.cabin.conversations});save(path+'.snap',checkpoints)}
     if(s.powers.pact)milestones.pact??=s.day;
     if(s.outposts.project?.station?.opened && s.powers.pact)economy.allyDays++;
     if(s.companyHq.active)milestones.hq??=s.day;
@@ -284,6 +296,8 @@ function play(id){
     assert.equal(loaded.company.cash,end.cash);
     assert.equal(loaded.fleet.length,s.fleet.length);
     assert.deepEqual(loaded.legacy,s.legacy);
+    assert.deepEqual(loaded.cabin.letters,s.cabin.letters);
+    assert.equal(loaded.cabin.conversations,s.cabin.conversations);
     assert.deepEqual(loaded.outposts.scouts,s.outposts.scouts);
     assert.deepEqual(loaded.outposts.races,s.outposts.races);
     assert.deepEqual(loaded.powers,s.powers);
@@ -307,7 +321,7 @@ function play(id){
   economy.visitIncome=Object.values(s.outposts.projects).reduce((n,p)=>n+(p.station?.visitIncome??0),0);
   economy.awards=s.powers.awards;
   economy.retained=Number(!!s.powers.concession);
-  const result={...meta,scouts:s.outposts.scouts,end,milestones,issues,reason:s.endReason,first,minimum,flags,ms:Date.now()-t,accounts:s.powers.accounts};
+  const result={...meta,checkpoints,ports:[...ports],maxShips,low,loan:s.loan.balance,status:s.status,report,scouts:s.outposts.scouts,end,milestones,issues,reason:s.endReason,first,minimum,flags,ms:Date.now()-t,accounts:s.powers.accounts};
   save(path+'.json',result);
   return [id,profile,s.day,s.company.cash,report.stopReason,flags.length,result.ms];
 }

@@ -1,3 +1,5 @@
+import { signature } from '../data/wardroom.js';
+import {heard, report as sendDispatch} from './Dispatches.js';
 import { formatTallies as money } from '../currency.js';
 import { bargain, practice as practiseTrade } from './Professions.js';
 import { COMPANY_OFFICES, COUNTER_RATE } from '../data/companyOffices.js';
@@ -199,6 +201,7 @@ export function loadDemand(s, raw) {
       current.tender = open;
       if (COMPANY_OFFICES[route.id] && validDay(tender.directCallDay) && tender.directCallDay >= open.opened && tender.directCallDay <= Math.min(open.closes, s.day)) {
         open.directCallDay = tender.directCallDay;
+        if(tender.sentByRadio===true)open.sentByRadio=true;
       }
       const quote = tender.directQuote;
       if (COMPANY_OFFICES[route.id] && quote && validDay(quote.day) && quote.day >= open.opened && quote.day <= Math.min(open.closes, s.day)
@@ -403,13 +406,15 @@ function directAccess(s, route) {
   return { office, onSite, nearPickup, trusted, urgent };
 }
 
+const callToken=(route,tender)=>'broker-'+route.id+'-'+tender.opened;
+const called=(s,route,tender)=>Boolean(tender?.directCallDay&&(!tender.sentByRadio||heard(s,callToken(route,tender))));
 function directOfficeBlocker(s, route, tender, access) {
   const { office, nearPickup, onSite, trusted, urgent } = access;
   if (!office || !nearPickup) return 'Contact the broker at its office or at the pickup port.';
   if (!trusted && !urgent && !tender?.directQuote) {
     return `The office deals directly at reputation ${office.minimumRep} or ${office.minimumStanding} standing at ${short(route.to)}. The public board is open to new carriers.`;
   }
-  if (!onSite && !tender?.directCallDay && !tender?.directQuote) return 'Visit the company office to discuss this load.';
+  if (!onSite && !called(s,route,tender) && !tender?.directQuote) return 'Visit the company office to discuss this load.';
   return baseBlocker(s, route, tender, 'haul');
 }
 
@@ -434,7 +439,7 @@ export function directWorkView(s) {
     if (!COMPANY_OFFICES[route.id]) continue;
     const { tender, receipt } = routeState(s, route);
     const access = directAccess(s, route);
-    const call = tender?.phase === 'open' && tender.directCallDay && s.day <= tender.closes;
+    const call = tender?.phase === 'open' && called(s,route,tender) && s.day <= tender.closes;
     if (!access.onSite && !(access.nearPickup && (call || (tender?.phase === 'open' && tender.directQuote && s.day <= tender.closes)))) continue;
     const { office, trusted, urgent, onSite } = access;
     const available = activeRoute(s, route) && tender?.phase === 'open' && s.day <= tender.closes;
@@ -489,7 +494,9 @@ function callCarrier(s, route) {
   if (!access.nearPickup || !tender || tender.directQuote || tender.directCallDay || (!access.urgent && !access.trusted)) return;
   if (baseBlocker(s, route, tender, 'haul') || tenderBooking(s, route, makeContract(s, route, tender, 'haul')).blocker) return;
   tender.directCallDay = s.day;
-  s.log(`${COMPANY_OFFICES[route.id].contact} called from ${route.broker}. ${access.urgent ? 'They need a ship quickly.' : 'They want to discuss a load with you.'} Pickup at ${short(route.from)} by day ${tender.closes}.`);
+  if(s.comms.enabled)tender.sentByRadio=true;
+  sendDispatch(s,access.office.port,`${COMPANY_OFFICES[route.id].contact} called from ${route.broker}. ${access.urgent ? 'They need a ship quickly.' : 'They want to discuss a load with you.'} Pickup at ${short(route.from)} by day ${tender.closes}.`,
+    callToken(route,tender),false,{kind:'Contract',sender:access.office.contact,...signature({name:access.office.contact}),source:access.office.port,expires:tender.closes,urgent:access.urgent});
 }
 
 export function prepareTender(s, id, requestedSupport = null, direct = false) {

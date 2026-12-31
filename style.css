@@ -2859,3 +2859,116 @@ button.ops-row:hover {border-color:var(--accent)}
 .botany-list svg,.plant-profile svg{background:#0c1a2b;flex:0 0 76px;width:76px;border-radius:4px}
 .plant-profile p,.flora-summary p{margin:.2rem 0}
 @media(max-width:500px){.city-grid .city-cell b{font-size:.62rem}.botany-list svg{flex-basis:54px;width:54px}}
+
+/* Command deck */
+.room,.room-fold {background:#0e1f34;border:1px solid #385974;border-radius:5px;margin:8px 0 12px;min-width:0;overflow-wrap:anywhere}
+.room {padding:12px;border-top:3px solid #69dccc;box-shadow:inset 0 0 0 3px #071121}
+.room header,.room-bar,.room-options,.room-bio {display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.room header,.room-bar {justify-content:space-between}
+.room header strong,.room-bio strong,.room strong {color:#ffdc93}
+.room header {font:700 16px/1.3 ui-monospace,Consolas,monospace;letter-spacing:.04em;text-transform:uppercase;margin-bottom:8px}
+.room small {display:block;font-size:13px;line-height:1.4;color:#b2c9da}
+.room header small {color:#8ceadc}
+.room-grid {display:grid;grid-template-columns:minmax(0,1.42fr) minmax(0,1fr);gap:14px}
+.room-stage {position:relative;isolation:isolate;background:#050c17;border:2px solid #435e76}
+.room-stage canvas {display:block;width:100%;height:auto;cursor:crosshair;image-rendering:pixelated}
+.room .room-pin {position:absolute;transform:translate(-50%,-50%);width:10%;height:17%;min-width:0;min-height:0;border:0;box-shadow:none;border-radius:4px;background:transparent;padding:0}
+.room-pin span {position:absolute;right:-2px;top:-7px;padding:1px 4px;border:1px solid #8effe7;border-radius:3px;background:#081727;color:#8effe7;font:bold 13px/1 monospace}
+.room .room-pin:hover,.room .room-pin:focus-visible {background:#63edd838;outline:2px solid #63edd8}
+.room button:not(.room-pin) {min-height:42px;border:1px solid #416078;background:#1b324a;color:#edf3fc;border-radius:4px;font-size:14px;line-height:1.35;padding:7px 11px;overflow-wrap:anywhere;max-width:100%}
+.room button:not(.room-pin):hover {border-color:#6ee8d6;background:#214156}
+.room button[aria-pressed=true] {color:#061c2b;background:#83e5d6;border-color:#97ffee}
+.room button[aria-pressed=true] small {color:#173147}
+.room-options {margin:7px 0 10px}
+.room-options button {flex:1 1 auto}
+.room-names {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr));gap:5px;margin:7px 0}
+.room-names button {text-align:left}
+.room-side {background:#091526;border:1px solid #2d485e;padding:12px;align-self:start;min-width:0}
+.room-grid .room-bio {flex-wrap:nowrap;gap:12px}
+.room-bio svg {width:56px;height:56px;flex-shrink:0}
+.room-bio strong {font-size:17px}
+.room-side p {font-size:15px;line-height:1.55;margin:10px 0;color:#dceaf5}
+.room-voice p {border-left:3px solid #62d8c3;padding:5px 10px}
+.room-side summary,.room-fold>summary {padding:12px 4px;color:#8de6db;min-height:44px;cursor:pointer}
+.room-fold>summary {padding-inline:14px;font-weight:bold}
+.room-letter {border-top:1px solid #2b4057;padding:6px 0}
+.room-letter button:first-child {width:100%;text-align:left}
+.room-letter small {margin:3px 0}
+.room-letter>small {margin:6px 0}
+.room button:focus-visible,.room canvas:focus-visible {outline:3px solid #ffc266;outline-offset:1px}
+.room button:not(.room-pin)[aria-pressed=true]:hover {color:#061c2b;background:#83e5d6}
+#bridge-charts,#bridge-estates,#command-room,.room-side {scroll-margin-top:90px}
+@media(max-width:780px){
+ .room-grid {grid-template-columns:minmax(0,1fr);gap:7px}
+ .room {padding:8px}
+ .room button:not(.room-pin) {padding:7px 8px;font-size:14px;min-height:44px}
+ .room-side {padding:9px}
+ .room .room-pin {width:10.5%;height:19%;min-height:0}
+ .room header small {font-size:12px}
+ .room-names {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+
+.room-brief {border-left:3px solid #edaa54;background:#152a42;padding:.6rem .75rem;margin:8px 0;line-height:1.4}
+.room-brief small,.hq-trend small {color:#bad1df;display:block;margin:.25rem 0}
+.room-brief button {margin-top:.35rem}
+.hq-trend {grid-column:1/-1;min-width:0}
+.hq-trend>div {display:flex;align-items:center;flex-wrap:wrap;gap:4px;justify-content:space-between;border-top:1px solid #375775;padding:.5em}
+.hq-trend small {flex-basis:100%}
+.room .room-side summary {min-height:44px;padding:.6rem .1rem;line-height:1.35}
+.room-options button,.room-names button {overflow-wrap:anywhere}
+
+.atlas-inset {display:grid;grid-template-columns:minmax(112px,155px) 1fr;align-items:center;gap:12px;margin-bottom:10px;background:#0a182d;padding:8px}
+.atlas-inset svg {width:100%;background:radial-gradient(ellipse,#132843,#070e20);border:1px solid #476281}
+.atlas-inset line {stroke-width:.65;stroke:#547494}
+.atlas-inset line.atlas-line--locked {stroke:#b6834f;stroke-dasharray:1.5}
+.atlas-inset line.atlas-line--route,.atlas-inset line.atlas-line--planned {stroke:#7cf2d0;stroke-width:1.15}
+.atlas-inset small {display:block;color:#b9d5e7;line-height:1.4;margin:6px 0}
+.atlas-inset button,.crew-links button,.compare-work summary {min-height:44px}
+.crew-links button,.atlas-inset button {background:#1a334d;color:#edfbff;border:1px solid #486982;padding:.48rem}
+.crew-links button:hover,.atlas-inset button:hover {background:#264d6d}
+.crew-links {display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}
+#crew-watch,#crew-jobs,#crew-family,.forecast-week {scroll-margin-top:94px}
+.forecast-week>div {background:#0a1a2a;border-left:3px solid #437496;padding:8px;margin:4px 0}
+.forecast-week small {display:block;color:#b9d5e7}
+.compare-work>details>summary {display:list-item;padding:.6rem .25rem}
+@media(max-width:530px){
+ .compare-work button{font-size:.91rem;gap:.35rem;padding:.65rem .45rem}
+ .compare-work button small {font-size:.81rem;line-height:1.35}
+ .atlas-inset {grid-template-columns:44% 1fr;gap:9px}
+}
+
+.desk-fold {background:#0c1c31;border:1px solid #32506a;border-radius:4px;min-width:0;scroll-margin-top:94px;margin:.55rem 0}
+.desk-fold>summary {padding:.85rem .9rem;font-weight:700;cursor:pointer;color:#93e8e1;min-height:46px}
+.desk-fold>summary:hover,.desk-fold>summary:focus-visible {background:#183a52;color:white}
+.desk-fold[open]>summary {background:#1a344c;color:#ffe4a0}
+.desk-fold>.panel {margin:0;padding:.85rem;border:none}
+.crew-rename input {box-sizing:border-box;min-width:0;width:100%;font-size:1rem}
+#public-listings[open] {border:none;background:transparent}
+.crew-list .watch-row>summary {min-height:52px}
+
+.ship-plan {margin:10px 0;border-top:1px solid #365064;padding:8px 0}
+.ship-plan svg {display:block;width:100%;margin:6px auto;background:#071323;max-height:165px}
+.room .ship-plan button {min-width:0;padding:5px;font-size:13px}
+.room .ship-plan button[aria-pressed=true] {background:#ffbd5a;color:#102237}
+.room .ship-plan button[aria-pressed=true] small {color:#102237}
+.room .ship-plan button:hover small {color:inherit}
+@media(max-width:900px){
+ .room-finder:not([open]) + .ship-plan {display:none}
+}
+
+.contracts .offer-file:not([open]) {padding:0 .65rem}
+.contracts .offer-file>summary {min-height:44px;padding:.7rem 0;cursor:pointer;color:#9ceae0;font-weight:700}
+.contracts .offer-file>summary small {display:block;font-weight:400;color:#c5d7e6;padding-left:1.15rem;line-height:1.5}
+.contracts .offer-file[open]>summary {padding-top:0;border-bottom:1px solid #384f63;margin-bottom:.75rem}
+.contracts .offer-file.contract--blocked>summary small {color:#ffbf7d}
+.contracts .offer-file {scroll-margin-top:92px}
+
+.signed-mail {display:flow-root}
+.signed-mail .avatar {float:left;margin:12px 12px 6px 0;width:48px;height:48px}
+.signed-mail p {overflow-wrap:anywhere}
+
+.room-sender {display:flex;align-items:center;width:100%;gap:10px;margin:6px 0;text-align:left}
+.room .room-sender .avatar {flex:none;width:40px;height:40px}
+.room-sender:hover small {color:inherit}
+.hail-recipient {padding:9px;border:1px solid #364f69;margin:6px 0;background:#10243b}
+.hail-recipient .room-options {margin-top:7px}

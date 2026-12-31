@@ -1,3 +1,4 @@
+import { report as sendStationReport, localName as stationName } from './Dispatches.js';
 import { supplyWatch } from './ColonyWatch.js';
 import * as Blockade from './Blockade.js';
 import { cancelLostHaul } from './ShipmentLoss.js';
@@ -168,7 +169,10 @@ export function supplyPassage(s, id, from, to) {
 function note(s, project, line) {
   project.receipts.unshift(`Day ${s.day} · ${line}`);
   project.receipts.length = Math.min(project.receipts.length, receiptLimit);
-  s.log(line);
+  if(!s.comms?.enabled||(!s.ship.travelPlan&&s.ship.location===project.port))s.log(line);
+  else if(/attack|lost|destroy|raid|opened|damage|resigned|evacuat|offline|completed|residents left/i.test(line)){
+    sendStationReport(s,project.port,line,null,false,{kind:'Company',source:project.port,sender:stationName(project.port)+' station'});
+  }
 }
 
 function pay(s, project, cost, field = 'capital') {
@@ -845,7 +849,8 @@ export function outpostView(s) {
     accounts: Accounts.accountsView(project, s.day), commerce: Commerce.commerceView(project, path[0]),
     blockade: Blockade.view(s,project,Blockade.closed(s,project) ? Tenders.tradingPartners(s,project,path) : []),
     tenders: tenderBoard,
-    supplyWatch: supplyWatch(project,good=>localFreightIncoming(project,good)+(project.networkInbound?.[good]??0)),
+    supplyDays: Tenders.reliefDays(project,path),
+    supplyWatch: supplyWatch(project,good=>localFreightIncoming(project,good)+(project.networkInbound?.[good]??0),Tenders.reliefDays(project,path)),
     incidents: Incidents.incidentView(project), industry: Industry.industryView(s, project, targets(project)),
     canDeliver: goods.filter((good) => missing(project, good) && (good === 'fuel' ? s.uncharted.reserve >= R.fuelPerDrum : s.market.hold[good]?.qty > 0)),
     station: Station.stationView(s, project), colony, council:colony?.opened && project.cabinet?Governor.desk(s,project,colony.zoning,colony.profile.melt):null, supplierCount: ordersOf(project, 'supply'),

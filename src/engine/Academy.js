@@ -57,7 +57,7 @@ export function enroll(s,id,index,key,mode,effort){
   if(entry){
     entry.totals.costs+=q.fee;
     s.recordTaskFleetCost(id,q.fee);
-    recordOperations(entry.ship,s.day,{costs:q.fee});
+    recordOperations(entry.ship,s.day,{costs:q.fee,category:'training'});
   }
   c.study={key,mode,hard:effort==='hard',port:mode==='campus'?roster.ship.location:null,
     start:s.day,last:s.day,done:0,work:0};

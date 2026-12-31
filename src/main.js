@@ -321,6 +321,7 @@ const handlers = {
   'chain-pass': (id) => commit(session.passSupplyChain(id)),
   'ore-route-assign': (id) => commit(session.setCinderOreRoute(id, true)),
   'ore-route-release': (id) => commit(session.setCinderOreRoute(id, false)),
+  'cabin-action': ({choice,key}) => commit(session.cabinAction(choice,key)),
   'dispatch-choice': ({choice,key}) => commit(session.dispatchAction(choice,key)),
   'fleet-command': (input) => {
     const [command, ...args] = typeof input === 'string' ? input.split('|') : [input.command, ...input.args];

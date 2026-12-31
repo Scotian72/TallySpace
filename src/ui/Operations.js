@@ -7,13 +7,18 @@ export function tacticalBrief(v,esc) {
   const available=v.tactics.filter(t=>!t.disabled);
   const reference=available.find(t=>t.id==='fire') ?? available.find(t=>t.hit!==null) ?? available[0];
   if (!reference) return '';
-  if (!reference.incoming) return '<p class="good">No enemy guns bearing this round.</p>';
+
   const exposure=t=>t.incoming*(t.incomingDamage[0]+t.incomingDamage[1])/200;
   const defensive=available.filter(t=>t.chance===null).sort((a,b)=>exposure(a)-exposure(b))[0];
   const t=reference;
+  const run=available.find(x=>x.id==='run');
+  const cover=v.battle?.guard?esc(v.battle.guard)+' screens '+esc(v.battle.intended):'No screen';
+  const escape=run?esc(run.label)+' · '+run.chance+'%':'Escape unavailable';
+  const status=`<span>${cover} · ${escape}</span>`;
+  if(!reference.incoming)return `<div class="fire-brief"><strong>${esc(t.label)} · No incoming fire projected</strong>${status}</div>`;
   return `<div class="fire-brief ${t.breakup?'breach':''}">
     <strong>${esc(t.label)} · ${esc(t.incomingWeapon)} → ${esc(t.targetName)}</strong>
-    <span>${t.incoming}% hit if they fire · ${t.targetHull}% hull · ${t.incomingDamage.join('–')} damage</span>
+    ${status}<span>${t.incoming}% hit if they fire · ${t.targetHull}% hull · ${t.incomingDamage.join('–')} damage</span>
     ${t.breakup?'<b>One hit could break this ship apart.</b>':''}
     ${defensive && exposure(defensive)<exposure(t)?`<span>Lower exposure · ${esc(defensive.label)} · ${defensive.incoming}% for ${defensive.incomingDamage.join('–')} vs ${esc(defensive.targetName)}</span>`:''}
   </div>`;

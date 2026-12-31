@@ -81,6 +81,12 @@ export function withApplicants(deck, hosts, candidates, player = deck.airlock) {
   return stops;
 }
 
+export function stationDirectory(s){
+  if(!canVisitDeck(s)||s.comeback.job)return [];
+  const pool=s.recruitSystem===s.ship.location?s.company.availableCrew.map((c,index)=>({c,index})):[];
+  return stationPeople(s,pool,STATION_DECKS[s.ship.location]).filter(p=>p.id&&p.name);
+}
+
 function stationPeople(s, candidates, deck) {
   if (deck !== ARCLIGHT_DECK) return deck.stops.map((stop) => {
     const speaker = stop.speaker && candidates.find(({ c }) => c.characterId === stop.speaker)?.c;

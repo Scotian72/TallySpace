@@ -1,3 +1,6 @@
+import { leaveView } from './CrewRequests.js';
+import { accountsView } from './FrontierAccounts.js';
+import { weeklyReview } from './CivicLife.js';
 import {pickupThrough} from '../data/accords.js';
 import {review as supplyReview,recoveryView,lostLane} from './AccordDuty.js';
 import { FLEET_JOBS } from '../data/fleetCommand.js';
@@ -129,6 +132,14 @@ function decisionQueue(s, ships, issues, requests, colonies, command, resources)
   const add = (level, title, deadline, consequence, label, target) => decisions.push({
     level, title, deadline, consequence, label, ...target
   });
+  if(s.shoreLeave.length){
+    const away=leaveView(s),due=away.filter(x=>x.until<=s.day);
+    const cost=away.reduce((n,x)=>n+x.pay,0);
+    const first=(due.find(x=>x.ships.length)??away.slice().sort((a,b)=>a.until-b.until)[0]);
+    add(due.length?'decision':'watch',away.length+' away from watch · '+formatTallies(cost)+'/day',first.until,
+      first.person.name+' · '+first.place+'. '+(first.ships.length?'A bunk is available here.':due.length?'Pay continues until a ship collects them.':'Keep a bunk open for their return.'),
+      'Check pickups',{anchor:'crew-requests'});
+  }
   const w=s.accords?.watch,deal=s.accords?.deal;
   const yard=w&&s.getFleetShip(w.entry)?.ship.yardWork;
   if(yard&&deal&&deal.open<deal.until&&!w.cover&&!s.accords.order)
@@ -149,7 +160,10 @@ function decisionQueue(s, ships, issues, requests, colonies, command, resources)
   for (const entry of issues) {
     add(entry.level, entry.text, entry.deadline ?? null, entry.consequence, entry.label, { tab: entry.tab, anchor: entry.anchor });
   }
+  const remoteSite=port=>s.comms?.enabled&&s.outposts.projects[port]?.colony?.opened&&
+    (s.ship.travelPlan||s.ship.location!==port||s.ship.compartments.bridge<25);
   for (const site of resources.sites) {
+    if(remoteSite(site.port))continue;
     const stopped=site.machines.filter(m=>m.running && m.short.length && m.next<=s.day);
     if (stopped.length || site.gaps.length || site.foundryShort)
       add(stopped.length?'decision':'watch',short(site.port)+' · '+(stopped.length?'Production short of inputs':'Reserve shortfall'),
@@ -248,8 +262,12 @@ function decisionQueue(s, ships, issues, requests, colonies, command, resources)
   }
   for (const site of colonies?.sites ?? []) {
     const project = s.outposts.projects[site.id];
+    if(remoteSite(site.id))continue;
     const anchor = 'hq-colony-' + site.id;
     const siteForecast = site.projected.projected;
+    const riskDays=siteForecast?.week?.filter(row=>!row.online)??[];
+    const orbitWarning=riskDays.length&&(!s.comms.enabled||!s.ship.travelPlan&&s.ship.location===site.id)?
+      riskDays.length+' of the next 7 days offline. First constraint · '+riskDays[0].cause+'. Check the supply schedule.':'';
     const risks = Object.entries(siteForecast?.shortages ?? {});
     if (siteForecast?.fuel) risks.push(['fuel', siteForecast.fuel]);
     const earliest = risks.sort((a, b) => a[1] - b[1])[0];
@@ -259,8 +277,10 @@ function decisionQueue(s, ships, issues, requests, colonies, command, resources)
       const consequence = good === 'fuel' ? 'The shuttle can stop moving supplies from orbit to the surface.'
         : good === 'parts' || good === 'metals' ? 'Habitat maintenance can slip.' : 'Resident health can fall.';
       add(deadline - s.day <= 3 ? 'urgent' : 'decision', `${site.name} may run short of ${label}`, deadline,
-        consequence, 'Review stock and routes', { anchor });
-    }
+        consequence+(orbitWarning?' '+orbitWarning:''), 'Review stock and routes', { anchor });
+    }else if(orbitWarning)
+      add(riskDays[0].day-s.day<=2?'urgent':'decision',site.name+' · orbital service at risk',riskDays[0].day,
+        orbitWarning,'Review supply',{anchor});
     const raid=project.station?.threat;
     const st=project.station;
     if(st?.opened && (st.staff<36 || st.morale<=30)){
@@ -281,6 +301,19 @@ function decisionQueue(s, ships, issues, requests, colonies, command, resources)
         incident.slot === 'local' ? 'An unresolved failure can disrupt production or resident services.' : 'Late relief can cost local standing and harm services.',
         'Review colony incident', { anchor });
     }
+  }
+  // The remote decision uses the newest report by issue date, not arrival order.
+  for(const p of Object.values(s.outposts.projects)){
+    if(!p.colony?.opened)continue;
+    const local=!remoteSite(p.port);
+    const c=p.colony,history=c.reviews?.[0],net=accountsView(p,s.day).net;
+    const mail=s.cabin.letters.filter(m=>m.kind==='Colony'&&m.source===p.port).sort((a,b)=>b.sent-a.sent)[0];
+    const risk=c.population<=1||c.approval<=30||c.shortages.length||!p.online;
+    if(local?!risk&&net>=0:!mail?.alert)continue;
+    const summary=local?c.population+(c.population===1?' resident · ':' residents · ')+c.approval+'% approval · '+formatTallies(net)+' operating result. '+(history?weeklyReview(history):'Review supplies and admissions.'):
+      'Reported day '+Math.floor(mail.sent/1440)+' · '+mail.message;
+    add((local?risk:mail.urgent)?'urgent':'decision',
+      short(p.port)+' · settlement needs review',null,summary,'Review residents',{anchor:'residents-'+p.port});
   }
   const rank = { urgent: 0, decision: 1, watch: 2 };
   return decisions.sort((a, b) => rank[a.level] - rank[b.level] || (a.deadline ?? Infinity) - (b.deadline ?? Infinity)

@@ -287,7 +287,7 @@ function watchPortrait({crew,sp,seed,size,age,skin,shade,hair,uniform,trim,suit,
   return '<svg class="avatar" width="'+size+'" height="'+size+'" viewBox="0 0 32 32" shape-rendering="crispEdges" role="img" aria-label="'+attr(crew.name)+'" data-portrait="'+sp+'-'+seed+'">'+rects.join('')+'</svg>';
 }
 
-export function avatar(crew, size = 56, age = null) {
+export function crewPalette(crew) {
   const { seed, species: sp, palette } = portraitIdentity(crew);
   const r = seeded(palette ?? seed);
   const pick = (list) => list[Math.floor(r() * list.length)];
@@ -298,7 +298,11 @@ export function avatar(crew, size = 56, age = null) {
   const suit = equipmentOf(crew,'suit');
   const trim = suit ? (suit.price ? '#e4b564' : '#cba8ff') : '#8be3fb';
   const uniform = crew.broker ? ['#e79356','#8fb2ef','#69bcac','#b999dc','#c27a81'][(seed>>>11)%5] : ({ negotiator:'#9ecc69',rescue:'#f6a358',boarding:'#ce7070',science:'#ae87ed',signals:'#64cad6',executive:'#ffe097',quartermaster:'#ef8958',steward:'#9ed9c2',pilot:'#63a2ed', tactical:'#cf645e', security:'#cf645e', medic:'#3abcb3', engineer:'#e99437', navigator:'#a78bfa' })[crew.post ?? crew.rolePreference] ?? ROLE_COLOR[crew.rolePreference] ?? ROLE_COLOR.generalist;
-  return watchPortrait({crew,sp,seed,size,age,skin,shade,hair,uniform,trim,suit,kit,specialty});
+  return {sp,seed,skin,shade,hair,uniform,trim,suit,kit,specialty};
+}
+
+export function avatar(crew, size = 56, age = null) {
+  return watchPortrait({crew,size,age,...crewPalette(crew)});
 }
 
 // ---------------------------------------------------------------- sector map

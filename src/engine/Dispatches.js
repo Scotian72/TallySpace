@@ -1,3 +1,7 @@
+import { homeLetter, personalLetter } from './PersonalLetter.js';
+import { majorCost, operatingView } from './OperatingAccounts.js';
+import { formatTallies as money,formatSignedTallies as signed } from '../currency.js';
+import { signature, enquiries, archive, envelope, archiveSize } from '../data/wardroom.js';
 import { checkPacket, docket } from './SignalRaids.js';
 import { RADIO as R, orbital, newDispatches } from '../data/dispatches.js';
 import { systemById, laneDays } from '../data/systems.js';
@@ -28,8 +32,9 @@ export function live(s,ship){
     s.ship.travelPlan.to===ship.travelPlan.to&&s.ship.travelPlan.daysRemaining===ship.travelPlan.daysRemaining);
 }
 
-export function note(s,message,sent=now(s),via='Local desk'){
+export function note(s,message,sent=now(s),via='Local desk',meta=null){
   const row={sent,received:now(s),message,via};
+  archive(s,row,meta);
   s.comms.inbox.unshift(row);
   s.comms.inbox.length=Math.min(s.comms.inbox.length,R.history);
   s.log('Dispatch · '+message);
@@ -67,10 +72,26 @@ export function link(s,ship){
   return trip.time<DAY?'Radio · '+trip.time+' min':'Mail ship · ~'+Math.ceil(trip.time/DAY)+'d one way';
 }
 
+// Estimate an unsent answer. The ship can leave, the lane can close and a
+// passing ship can carry mail sooner. No private packet is read to make this estimate.
+export function replyForecast(s,ship,expires){
+  if(!s.comms?.enabled||!ship||live(s,ship))return '';
+  if(s.ship.travelPlan||ship.travelPlan||Math.min(ship.compartments.bridge,s.ship.compartments.bridge)<25)
+    return link(s,ship)+'. Arrival by day '+expires+' uncertain.';
+  const trip=route(s,s.ship.location,ship.location);
+  if(!trip)return 'No postal route. An answer may miss day '+expires+'.';
+  const eta=now(s)+trip.time;
+  const prefix=trip.time<DAY?'Radio reply':'Scheduled post';
+  if(Math.floor(eta/DAY)<=expires)return prefix+' could arrive '+stamp(eta)+' if both ships stay put.';
+  const fast=s.comms.drones>0?route(s,s.ship.location,ship.location,true):null;
+  const hint=fast&&Math.floor((now(s)+fast.time)/DAY)<=expires?' Check the dispatch desk for a messenger drone.':'';
+  return prefix+' likely too late. Earliest scheduled arrival '+stamp(eta)+', due day '+expires+'.'+hint;
+}
+
 function enqueue(s,kind,from,target,body,urgent=false){
   const book=s.comms;
   const p={id:book.next++,kind,from,at:from,target,sent:now(s),until:now(s)+DAY*R.expiry,
-    mode:'waiting',due:now(s),via:'Local radio',drone:false,...(!body.token?docket(s):{}),...body};
+    mode:'waiting',due:now(s),via:'Local radio',drone:false,...(!body.token&&!body.letter?docket(s):{}),...body};
   const destination=address(targetShip(s,target));
   if(urgent&&book.emergency&&book.drones>0&&!sameStar(from,destination)){
     book.drones--;book.launched++;p.drone=true;
@@ -89,6 +110,13 @@ function plan(s,p,time){
   }
   const step=route(s,p.at,to,p.drone);
   if(!step)return 'waiting';
+  // Give signed mail a chance to make its booked crossing. Fix the deadline
+  // at first routing so chasing a moving ship cannot keep it alive forever.
+  // This never changes the expiry of an order, job, request or distress call.
+  if(!p.hop&&p.kind==='report'&&p.letter){
+    const days=Math.ceil((time-p.sent+step.time)/DAY)+R.forwardDays;
+    p.until=p.sent+Math.min(R.letterMaxDays,Math.max(R.expiry,days))*DAY;
+  }
   const radio=radioMinutes(p.at,step.hop);
   p.hop=step.hop;
   if(radio!==null){
@@ -122,14 +150,31 @@ function embark(s,p,time){
   return true;
 }
 
-export function report(s,from,message,token=null,urgent=false){
+export function report(s,from,message,token=null,urgent=false,meta=null){
+  const letter=envelope(meta);
   if(!s.comms?.enabled){s.log(message);return;}
-  if(from===s.ship.location&&!s.ship.travelPlan){
+  if(from===s.ship.location&&!s.ship.travelPlan&&(!letter||s.ship.compartments.bridge>=25)){
     if(token)s.comms.heard[token+'|flagship']=s.day;
-    note(s,message);return;
+    note(s,message,now(s),'Local desk',letter);return;
   }
-  const p=enqueue(s,'report',from,'flagship',{message,token},urgent);
+  const p=enqueue(s,'report',from,'flagship',{message,token,...(letter?{letter}:{})},urgent);
   plan(s,p,now(s));
+  return p;
+}
+
+// Shipboard senders can hand over a report alongside or at their next dock.
+// A report written under way cannot use the port the sender has left.
+export function shipReport(s,id,message,meta,token=null){
+  const ship=id==='office'?s.officeRoster()?.ship:vessel(s,id);
+  if(!ship||!s.comms.enabled){s.log(message);return;}
+  const signer=(id==='office'?s.officeRoster()?.crew:s.getFleetShip(id)?.crew)?.find(c=>c.name===meta?.sender);
+  if(signer)meta={...meta,...signature(signer)};
+  if(ship===s.ship||id!=='office'&&live(s,ship)){
+    if(token)s.comms.heard[token+'|flagship']=s.day;
+    note(s,message,now(s),'In person',meta);
+  }else if(id!=='office'&&(ship.travelPlan||ship.compartments.bridge<25)){
+    enqueue(s,'report',ship.location,'flagship',{message,letter:meta,aboardSource:id,token});
+  }else report(s,ship.location,message,token,false,meta);
 }
 
 export const combatKey=g=>'combat-'+g.id+'-'+g.run.contact.callDay;
@@ -149,17 +194,55 @@ export function heard(s,token,target='flagship'){
   return !s.comms?.enabled||Boolean(s.comms.heard[token+'|'+(aboard(s,target)?'flagship':target)]);
 }
 
-const actions=['recon-policy','fleet-order','ship-dispatch','group-dispatch','order','radio-hold','public-distress',
+// Questions and answers travel separately. Only the captain at the destination
+// can quote the figures, and those figures are fixed at the time of reply.
+function answerHail(s,id,topic){
+  const entry=s.getFleetShip(id);
+  if(!entry?.ship.captain)return s.say('This ship has no captain on watch.',false);
+  const {ship,crew}=entry;
+  const heading=ship.name+' · '+(ship.travelPlan?'Under way':localName(ship.location))+' · ';
+  let text;
+  if(topic==='home'){
+    text=homeLetter(s,ship.captain);
+  }else if(topic==='personal'){
+    text=personalLetter(s,ship.captain,'Captain');
+  }else if(topic==='books'){
+    const v=operatingView(ship,s.day);
+    text=v.days?v.days+' days on our books. Receipts '+money(v.income)+', costs '+money(v.costs)+', net '+signed(v.net)+' before financing.':'We have no recorded operations yet.';
+    const top=majorCost(ship,s.day);
+    if(top)text+=' Largest cost · '+top.label+' at '+money(top.value)+'.';
+  }else if(topic==='crew'){
+    const injured=crew.filter(p=>p.injuredDays>0).length;
+    const low=crew.filter(p=>p.morale<40).length;
+    const request=crew.find(p=>p.request||p.objection);
+    text=crew.length+' aboard · '+injured+' injured · '+low+' at low morale. '+(request?request.name+' wants to speak with you.':'No outstanding crew requests.');
+  }else{
+    text=Math.floor(ship.integrity)+'% hull · '+ship.fuel+' fuel. '+(entry.rescue?'We need assistance.':ship.activeContract?'We’re working a '+ship.activeContract.type+' contract.':ship.travelPlan?'Next stop · '+localName(ship.travelPlan.to)+'.':'Standing by at port.');
+  }
+  const meta={...signature(ship.captain),sender:ship.captain.name,kind:['crew','personal','home'].includes(topic)?'Crew':'Fleet',vessel:id};
+  if(live(s,ship))return note(s,heading+text,now(s),'Live link',meta);
+  report(s,ship.location,heading+text,null,false,meta);
+}
+export function hail(s,id,topic){
+  const e=s.getFleetShip(id);
+  if(!s.comms.enabled||!Object.hasOwn(enquiries,topic)||!e?.ship.captain)
+    return s.say('Choose a commissioned ship and a question.',false);
+  return transmit(s,'hail',[id,topic])??answerHail(s,id,topic);
+}
+
+const actions=['debrief','hail','recon-policy','fleet-order','ship-dispatch','group-dispatch','order','radio-hold','public-distress',
   'relief-ship','combat-relief','ship-job','group-job','itinerary','stand-down-itinerary','pods'];
 const recipient=(action,args)=>action==='relief-ship'?args[1]:action==='public-distress'||action==='combat-relief'||action==='pods'?args[2]:args[0];
 const forMovement=['ship-dispatch','group-dispatch','radio-hold','itinerary','stand-down-itinerary'];
-const slot=(action,args)=>forMovement.includes(action)||['hold','sendTo'].includes(args[1])?'movement':
+const slot=(action,args)=>action==='debrief'?'debrief-'+args[1]+'-'+args[2]:action==='hail'?'hail-'+args[1]:forMovement.includes(action)||['hold','sendTo'].includes(args[1])?'movement':
   ['order','fleet-order'].includes(action)?action+'-'+args[1]+'-'+(args[3]??''):action;
 function payloadOK(action,args){
   return actions.includes(action)&&Array.isArray(args)&&args.length>=1&&args.length<=5&&
     args.every(a=>typeof a==='string'&&a.length<180||typeof a==='boolean'||Number.isSafeInteger(a)||a==null||
       Array.isArray(a)&&a.length<=12&&a.every(validPort))&&typeof recipient(action,args)==='string'&&
     (action!=='combat-relief'||['assist','patrol-approve','patrol-decline'].includes(args[1]))&&
+    (action!=='debrief'||args.length===4&&/^FS-\d+$/.test(args[0])&&typeof args[1]==='string'&&typeof args[2]==='string'&&['backed','heard','dismissed'].includes(args[3]))&&
+    (action!=='hail'||args.length===2&&/^FS-\d+$/.test(args[0])&&typeof args[1]==='string'&&Object.hasOwn(enquiries,args[1]))&&
     (action!=='pods'||args[0]==='send');
 }
 
@@ -187,7 +270,7 @@ export function transmit(s,action,args){
   if(old.some(p=>!p.cancelled&&JSON.stringify(p.args)===JSON.stringify(args)))return s.say('Already in the dispatch queue.',false);
   for(const p of old)p.cancelled=true;
   const captain=ship.captain?identifyCrew(s,ship.captain):null;
-  const name=action==='radio-hold'?(String(args[1])==='true'?'Hold position':'Resume work'):
+  const name=action==='hail'?enquiries[args[1]]:action==='radio-hold'?(String(args[1])==='true'?'Hold position':'Resume work'):
     action.replaceAll('-',' ')+' '+args.slice(1).join(' ');
   const p=enqueue(s,'order',address(s.ship),target,{action,args:structuredClone(args),slot:channel,captain,
     message:ship.name+' · '+name});
@@ -199,7 +282,7 @@ export function transmit(s,action,args){
 function receive(s,p){
   if(p.kind==='beacon'||p.kind==='report'){
     if(p.token)s.comms.heard[p.token+'|'+p.target]=s.day;
-    if(p.kind==='report')note(s,p.message,p.sent,p.via);
+    if(p.kind==='report')note(s,p.message,p.sent,p.via,p.letter);
     return;
   }
   const captain=targetShip(s,p.target)?.captain;
@@ -207,10 +290,15 @@ function receive(s,p){
     report(s,p.at,'Order #'+p.id+' rejected after a change of command.');return;
   }
   if(s.guard()){p.mode='waiting';s.comms.packets.push(p);return;}
+  if(p.action==='hail'){
+    answerHail(s,...p.args);
+    return;
+  }
   let result;
   s.readingDispatch=p.target;
   try{
-    result=p.action==='fleet-order'?s.setFleetOrder(...p.args):
+    result=p.action==='debrief'?s.reviewCrewJob(...p.args):
+      p.action==='fleet-order'?s.setFleetOrder(...p.args):
       p.action==='pods'?s.crewDisasterAction(...p.args):s.fleetCommandAction(p.action,...p.args);
   }finally{delete s.readingDispatch;}
   report(s,p.at,'Order #'+p.id+' '+(result.ok?'acknowledged':'rejected')+' · '+result.message);
@@ -238,6 +326,13 @@ export function processMail(s){
     if(t>=p.until||!targetShip(s,p.target)){
       if(p.kind==='order')note(s,'Undeliverable · '+p.message,p.sent,p.via);
       continue;
+    }
+    if(p.aboardSource){
+      const source=vessel(s,p.aboardSource);
+      if(!source)continue;
+      if(source.travelPlan||source.compartments.bridge<25){b.packets.push(p);continue;}
+      p.at=p.from=source.location;
+      delete p.aboardSource;
     }
     if(p.originTransit){
       if(s.ship.travelPlan){b.packets.push(p);continue;}
@@ -277,8 +372,11 @@ export function expedite(s,id){
 
 const integer=(n,cap=1e10)=>Number.isSafeInteger(n)&&n>=0&&n<=cap;
 const text=x=>typeof x==='string'&&x.length<=1600;
+const validLifetime=p=>p.until===p.sent+R.expiry*DAY||
+  (p.kind==='report'&&p.letter&&envelope(p.letter)&&integer((p.until-p.sent)/DAY,R.letterMaxDays)&&
+    p.until>p.sent+R.expiry*DAY);
 const validPacket=(p,day)=>p&&integer(p.id)&&p.id>0&&validPort(p.from)&&validPort(p.at)&&
-  text(p.target)&&text(p.message)&&text(p.via)&&integer(p.sent,(day+1)*DAY-1)&&p.until===p.sent+R.expiry*DAY&&
+  text(p.target)&&text(p.message)&&text(p.via)&&integer(p.sent,(day+1)*DAY-1)&&validLifetime(p)&&
   integer(p.due,(day+100)*DAY)&&['waiting','pickup','carried','radio','courier','drone'].includes(p.mode)&&
   (p.mode==='waiting'||validPort(p.hop))&&(p.mode!=='carried'||text(p.carrier))&&
   (p.kind==='order'?payloadOK(p.action,p.args)&&recipient(p.action,p.args)===p.target&&p.slot===slot(p.action,p.args):
@@ -295,13 +393,15 @@ export function load(raw,day,enabled){
   b.emergency=raw.emergency===true;
   const ids=new Set();
   for(const p of Array.isArray(raw.packets)?raw.packets:[]){
-    if(!validPacket(p,day)||ids.has(p.id))continue;
+    if(!validPacket(p,day)||p.sent>day*DAY+b.minute||ids.has(p.id))continue;
+    if(p.aboardSource&&(!text(p.aboardSource)||p.kind!=='report'))continue;
+    if(p.letter){if(envelope(p.letter))p.letter=envelope(p.letter);else delete p.letter;}
     if(p.checked!==true)delete p.checked;
     if(!validPort(p.office)||!integer(p.limit,12000)){delete p.office;delete p.limit;}
     ids.add(p.id);b.next=Math.max(b.next,p.id+1);b.packets.push(p);
   }
   if(Array.isArray(raw.inbox))b.inbox=raw.inbox.filter(row=>text(row?.message)&&text(row.via)&&
-    integer(row.sent,row.received)&&integer(row.received,(day+1)*DAY-1)).slice(0,R.history);
+    integer(row.sent,row.received)&&integer(row.received,day*DAY+b.minute)).slice(0,R.history);
   for(const [key,value] of Object.entries(raw.heard??{}))if(key.includes('|')&&integer(value,day))b.heard[key]=value;
   const q=raw.mail;
   if(q&&validPort(q.origin)&&validPort(q.destination)&&integer(q.payout,12000)&&q.payout===q.boardHold&&
@@ -314,6 +414,7 @@ export function problems(s){
   const b=s.comms;
   if(!b)return ['Missing communications register'];
   const issues=[];
+  if(!s.cabin||s.cabin.letters.length>archiveSize||s.cabin.letters.some(m=>m.sent>m.received||m.received>now(s)||!envelope(m)))issues.push('Invalid quarters mail');
   if(!integer(b.minute,DAY-1)||!integer(b.drones,R.droneLimit))issues.push('Invalid dispatch clock or drone inventory');
   if(new Set(b.packets.map(p=>p.id)).size!==b.packets.length||b.packets.some(p=>!validPacket(p,s.day)))issues.push('Invalid dispatch bag');
   if(b.mail&&b.mail.boardHold!==b.mail.payout)issues.push('Unfunded courier contract');

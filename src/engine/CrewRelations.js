@@ -62,6 +62,11 @@ export function recordCrewRelations(s, participants, result, work, risk = 0, mom
   }
 }
 
+export function rememberConversation(s,person,listened) {
+  const [a,b]=[s.founder,person].map(person=>({person,id:identifyCrew(s,person)})).sort((x,y)=>x.id-y.id);
+  remember(s,a,b,listened?1:-1,listened?'You made time for '+person.name+' away from the watch.':'You cut short a conversation with '+person.name+'.');
+}
+
 export function rememberCrewDebrief(s, person, response, destination) {
   if (!s.founder || s.founder === person || !['backed', 'dismissed'].includes(response)) return;
   const [a, b] = [s.founder, person].map((member) => ({ person: member, id: identifyCrew(s, member) })).sort((one, other) => one.id - other.id);

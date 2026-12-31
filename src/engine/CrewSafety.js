@@ -1,3 +1,4 @@
+import { heard, live, shipReport, transmit } from './Dispatches.js';
 import { formatTallies } from '../currency.js';
 import { CONTRACT_TYPES } from '../data/rules.js';
 import { systemById } from '../data/systems.js';
@@ -50,8 +51,23 @@ function shouldGiveNotice(person, day) {
   return canLeave(person) && crewStrain(person, day) >= refusalAt(person) + 3;
 }
 
+// Only the watch aboard the ship knows about a bad crossing until it
+// reaches the owner. A late report cannot extend the relief deadline.
+export function sendDebrief(s,entry){
+  if(!s.comms.enabled||live(s,entry.ship))return;
+  const hands=entry.crew.filter(c=>canReview(c)&&c.crewJobs?.[0]?.day===s.day&&reviewOpen(c.crewJobs[0],s.day));
+  if(!hands.length)return;
+  const job=hands[0].crewJobs[0],signal='review-'+entry.id+'-'+s.day;
+  for(const c of hands)c.crewJobs[0].signal=signal;
+  const title=entry.ship.name+' · '+job.type+' to '+port(job.to)+'. '+hands.length+' crew requested a debrief. Reply must arrive by day '+(s.day+REVIEW_DAYS)+'.';
+  shipReport(s,entry.id,title,{sender:hands[0].name,kind:'Crew',vessel:entry.id,expires:s.day+REVIEW_DAYS,urgent:true},signal);
+}
+export function jobKnown(s,job,entry){
+  return !entry||!job.signal||s.day-job.day>45||heard(s,job.signal)||live(s,entry.ship);
+}
 export function safetyView(s, person, entry = null) {
   if (!canReview(person)) return null;
+  if(entry&&person.crewJobs?.some(j=>!jobKnown(s,j,entry)))person={...person,crewJobs:person.crewJobs.filter(j=>jobKnown(s,j,entry))};
   const jobs = (person.crewJobs ?? []).filter((job) => reviewOpen(job, s.day));
   const strain = crewStrain(person, s.day);
   const refusing = strain >= refusalAt(person);
@@ -127,6 +143,11 @@ export function answerCrewReview(s, shipId, name, jobId, response) {
   if (!person || !canReview(person)) return s.say('That crew member is unavailable.', false);
   const job = person.crewJobs?.find((record) => record.id === jobId && reviewOpen(record, s.day));
   if (!job || !PLAYER_RESPONSES.includes(response)) return s.say('That debrief is no longer open.', false);
+  if(entry&&!s.readingDispatch){
+    if(!jobKnown(s,job,entry))return s.say('No debrief received yet.',false);
+    const queued=transmit(s,'debrief',[shipId,name,jobId,response]);
+    if(queued)return queued;
+  }
   if (response === 'backed') {
     const cost = Math.max(60, s.crewDailyPay(person, entry));
     if (s.company.cash < cost) return s.say(`Relief cover costs ${formatTallies(cost)}.`, false);

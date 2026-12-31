@@ -8,7 +8,7 @@ export function requestBanner(s,esc){
   const next=list[0];
   const waiting=s.shoreLeave.find(l=>s.day>=(l.prizeDue??l.start+7));
   if(!next&&!waiting)return '';
-  const label=next?next.c.name+' · '+next.q.title+' · '+(next.q.due-s.day)+'d left':waiting.person.name+' awaits pickup';
+  const label=next?next.c.name+' · '+next.q.title+' · '+(next.q.due-s.day)+'d left':waiting.person.name+' · check return from leave or duty';
   return `<div class="alert alert--warning"><span>${esc(label)}</span>
     <button type="button" class="link-btn" data-action="hq-personnel" data-arg="crew-requests">Crew requests${list.length>1?' ('+list.length+')':''}</button></div>`;
 }
@@ -38,12 +38,15 @@ export function requestDesk(s,esc){
         ${dest?'<p>Current duties end on transfer.'+(dest.id!=='office'&&!dest.ship.captain?' They will take command.':'')+'</p>':''}
         ${warn?'<p class="bad">This would leave the ship short of fit crew.</p>':''}
         ${blocker?'<p class="warn">'+esc(blocker)+'</p>':''}
-        <div class="controls">${button('grant','Approve · +5',blocker)}${q.delayed?'':button('later','Wait 14 more days')}${button('decline','Decline · −3')}</div>`}
+        ${q.kind==='leave'?`<p class="subtext">One week costs ${money(7*s.crewDailyPay(c,r))}. Choose first berth to allow automatic pickup by another company ship here. A full ship leaves them on payroll ashore.</p>`:''}
+        <div class="controls">${button('grant',q.kind==='leave'?'Original ship · +5':'Approve · +5',blocker)}${q.kind==='leave'?button('first-berth','First berth · +5',blocker):''}${q.delayed?'':button('later','Wait 14 more days')}${button('decline','Decline · −3')}</div>`}
       </article>`;
   });
-  for(const {person,place,until,ships,pay,prizeDue} of leave){
-    cards.push(`<article class="ask-card"><strong>${esc(person.name)} · ${esc(place)}</strong>
-      <p>${s.day<until?(prizeDue?'Prize duty until day ':'Paid leave until day ')+until:'Ready for pickup'} · ${money(pay)}/day. The original ship takes them back automatically when free here. Another idle ship can collect them.</p>
+  for(const {person,place,until,ships,pay,prizeDue,firstBerth} of leave){
+    const waited=Math.max(0,s.day-until);
+    cards.push(`<article class="ask-card"><div class="life-person">${avatar(person,44)}<strong>${esc(person.name)} · ${esc(place)}</strong></div>
+      <p>${s.day<until?(prizeDue?'Prize duty until day ':'Paid leave until day ')+until:'Ready for pickup'} · ${money(pay)}/day. ${firstBerth?'First free berth on any company ship at this port.':'Automatic return to the original ship here. You can also choose another available ship.'}</p>
+      ${waited?`<p class="warning">${waited} days waiting · ${money(waited*pay)} in scheduled pay since their return date.</p>`:''}
       <div class="controls">${ships.map(r=>`<button type="button" class="btn-secondary" data-action="leave-pickup" data-arg="${person.personnelId}" data-choice="${esc(r.id)}" ${guard?'disabled':''}>Join ${esc(r.ship.name)}</button>`).join('')}</div></article>`);
   }
   return `<section id="crew-requests" class="panel" tabindex="-1"><h3>Crew requests · ${pending.length}</h3>

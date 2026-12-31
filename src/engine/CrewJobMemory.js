@@ -35,7 +35,8 @@ export function loadCrewJobs(raw, day) {
     const response = pressure.pressure > 0 && RESPONSES.includes(record.response) && dayValid(record.responseDay, day) && record.responseDay >= record.day
       ? { response: record.response, responseDay: record.responseDay } : {};
     return [{
-      ...pressure, ...response, day: record.day, from: record.from, to: record.to, ship, type, result: record.result,
+      ...pressure, ...response,
+      ...(/^review-FS-\d+-\d+$/.test(record.signal)?{signal:record.signal}:{}),day: record.day, from: record.from, to: record.to, ship, type, result: record.result,
       responsibility: Object.hasOwn(RESPONSIBILITY, record.responsibility) ? record.responsibility : null,
       moments: Array.isArray(record.moments) ? record.moments.slice(0, MAX_MOMENTS).flatMap((moment) => {
         const text = momentText(moment, record.day);

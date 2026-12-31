@@ -1,3 +1,4 @@
+import { cancelLostHaul } from './ShipmentLoss.js';
 import { formatTallies } from '../currency.js';
 import { CONTRACT_TYPES, DIFFICULTIES } from '../data/rules.js';
 import { RECOVERY_PORTS, RECOVERY_TERMS as TERMS, SHADOW_PORTS } from '../data/debtRecovery.js';
@@ -57,6 +58,8 @@ export function closeDefault(s) {
 }
 
 export function clearRecoveryHull(s, id) {
+  // Every exit path (including theft, sale and command succession) releases the hull.
+  cancelLostHaul(s, id);
   delete s.debtRecovery.holds[id];
   delete s.debtRecovery.releases[id];
 }

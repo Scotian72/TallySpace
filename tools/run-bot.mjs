@@ -227,7 +227,7 @@ for (const ship of carrier || carrierCommand ? [{ id: 'mothlight', name: 'Mothli
     const bot = new AutoplayBot({ snapshot: game.toSave(), seed: 5000 + i, style, trade: !process.env.BOT_NO_TRADE, copperheadSide, passOpportunities, cinder, contact, territory, mining: miningWatch ? null : mining,
       demand: ['wait', 'unfunded', 'distress'].includes(demand) ? null : demand, exerciseDeep:process.env.BOT_DEEP==='1', exerciseBodies: process.env.BOT_BODIES==='1', exerciseOutpost: outpost, exerciseYard, exerciseStation: station, exerciseColony: colony,
       exerciseColonyTrade: colonyTrade,
-      exerciseHangar: hangar, exerciseRobotics: robotics, exerciseCareer: Boolean(frontier), exerciseAcademy:process.env.BOT_ACADEMY==='1', exerciseFamily:process.env.BOT_FAMILY==='1', exercisePursuit:process.env.BOT_PURSUIT==='1', exerciseRecon:process.env.BOT_RECON==='1', exerciseSecurity:process.env.BOT_SECURITY==='1', exerciseMail:process.env.BOT_MAIL==='1', exerciseForge:process.env.BOT_FORGE==='1', releaseOffers:process.env.BOT_RELEASE_OFFERS==='1', exerciseFleetRadio: carrierCommand, ignoreWreck });
+      exerciseHangar: hangar, exerciseRobotics: robotics, exerciseCareer: Boolean(frontier), exerciseAcademy:process.env.BOT_ACADEMY==='1', exerciseFamily:process.env.BOT_FAMILY==='1', exercisePursuit:process.env.BOT_PURSUIT==='1', exerciseRecon:process.env.BOT_RECON==='1', exerciseSecurity:process.env.BOT_SECURITY==='1', exerciseCabin:process.env.BOT_CABIN==='1', exerciseMail:process.env.BOT_MAIL==='1', exerciseForge:process.env.BOT_FORGE==='1', releaseOffers:process.env.BOT_RELEASE_OFFERS==='1', exerciseFleetRadio: carrierCommand, ignoreWreck });
     const r = bot.run(days);
     if (r.invariantFailures.length) failures += 1;
     rows.push(r);
@@ -242,6 +242,7 @@ for (const ship of carrier || carrierCommand ? [{ id: 'mothlight', name: 'Mothli
       console.log('  Processing ships',r.processingRuns.assigned,'· dispatch',r.dispatchMode,'· closed net',formatTallies(r.processingRuns.income-r.processingRuns.costs),'· apprentices',r.processingRuns.apprentices,'· moving',r.processingRuns.moving,'· relocated',r.processingRuns.relocated);
     if(r.fieldOps.surveys||process.env.BOT_RECON==='1')console.log('  Recon',JSON.stringify(r.fieldOps));
     if(r.security.copies||process.env.BOT_SECURITY==='1')console.log('  Security',JSON.stringify(r.security));
+    if(process.env.BOT_CABIN==='1')console.log('  Command deck',JSON.stringify(r.cabin));
     if(r.mail.delivered||process.env.BOT_MAIL==='1')console.log('  Mail',JSON.stringify(r.mail));
     if(r.ownership.share!==100||r.ownership.handovers||r.ownership.divisions)console.log('  Ownership',JSON.stringify(r.ownership));
     if(r.flora)console.log('  Flora',JSON.stringify(r.flora));

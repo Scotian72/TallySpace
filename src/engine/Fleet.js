@@ -1,3 +1,4 @@
+import { heard, live, shipReport } from './Dispatches.js';
 import { normalizeDesign } from './ShipBuilder.js';
 import * as Watches from './ShipCompanies.js';
 import { protectedDays } from '../data/fieldEquipment.js';
@@ -10,7 +11,7 @@ import * as BoardFunds from './BoardFunds.js';
 import { companyCanPost } from './CompanyMarket.js';
 import { concern, objectToJob, reconcile } from './CrewRequests.js';
 import * as Duty from './AccordDuty.js';
-import { safetyBlocker, safetyUpdate, safetyUpdateLines } from './CrewSafety.js';
+import { sendDebrief, safetyBlocker, safetyUpdate, safetyUpdateLines } from './CrewSafety.js';
 import { noteJobMoment, rememberJob } from './CrewJobMemory.js';
 import { recordCrewRelations } from './CrewRelations.js';
 import { fitRepair } from './Industry.js';
@@ -88,7 +89,7 @@ import { isAirborne, wingDepartureBlocker, wingPostingBlocker } from './CarrierW
 import { destinationAccess, notePort } from './Contacts.js';
 import * as Returns from './ReturnBookings.js';
 import CrewGenerator from './CrewGenerator.js';
-import { applicantNames, reservedNames } from './CrewHiringBoard.js';
+import { reservedNames } from './CrewHiringBoard.js';
 import { portDeparture, departureReason, moraleDeparture } from './CrewDepartures.js';
 import * as Circuits from './FreightCircuits.js';
 import { remotePatrol } from './RaidResponse.js';
@@ -216,7 +217,11 @@ export function addPrizeShip(s, ship, fee, licensed) {
 export function report(s, entry, message, toLog = true) {
   entry.reports.unshift(`Day ${s.day}: ${message}`);
   if (entry.reports.length > F.reportsKept) entry.reports.length = F.reportsKept;
-  if (toLog) s.log(`${entry.ship.name}: ${message}`);
+  if(toLog){
+    const line=entry.ship.name+': '+message;
+    if(s.comms?.enabled&&!s.readingDispatch)shipReport(s,entry.id,line,{kind:'Fleet',vessel:entry.id,sender:entry.ship.captain?.name??entry.ship.name});
+    else s.log(line);
+  }
 }
 
 export function spend(s, entry, amount, key, outpostField) {
@@ -229,7 +234,7 @@ export function spend(s, entry, amount, key, outpostField) {
   recordOutpostShipCost(s, entry.id, amount, outpostField);
   FrontierFreight.recordShipCost(s, entry.id, amount, outpostField);
   Circuits.recordCircuitCost(s, entry.id, amount);
-  recordOperations(entry.ship, s.day, { costs: amount });
+  recordOperations(entry.ship, s.day, { costs: amount, category:key });
   s.recordTaskFleetCost(entry.id, amount);
   ServiceRoutes.recordFleetCost(s, entry, key, amount);
   Demand.recordFleetCost(s, entry, key, amount);
@@ -511,7 +516,7 @@ export function fleetStatus(s, entry) {
   if (entry.orders.dispatch?.mode === 'hold') return { code: 'hold', text: `At ${here}, holding on your orders.` };
   if (entry.orders.hold) return { code: 'hold', text: `Holding at ${here} on your orders` };
   if ((entry.holdUntil ?? 0) > s.day) return { code: 'hold', text: `Held at ${here} for ${entry.holdUntil - s.day} more day(s)` };
-  if (entry.orders.authority === 'approval' && entry.jobOffers.some((offer) => offer.expiryDay >= s.day)) {
+  if (entry.orders.authority === 'approval' && entry.jobOffers.some((offer) => offer.expiryDay >= s.day && offerKnown(s,entry,offer))) {
     return { code: 'hold', text: `At ${here}, waiting for you to approve a job.` };
   }
   return { code: 'looking', text: `At ${here}, looking for work` };
@@ -1010,12 +1015,28 @@ function workRegion(entry) {
   return null;
 }
 
-export function shipJobOffers(s, entry) {
+export const offerKnown=(s,e,j)=>!j.approvalSignal||heard(s,j.approvalSignal)||live(s,e.ship);
+
+// The captain and the dispatch desk can see a local offer when it is made.
+// The owner must receive it. A report never reserves work beyond its expiry.
+export function reportApprovals(s,entry,added){
+  if(!s.comms.enabled||!added.length||live(s,entry.ship))return;
+  const first=added[0],port=entry.ship.location;
+  const signal='approval-'+entry.id+'-'+s.day+'-'+first.id;
+  for(const job of added)job.approvalSignal=signal;
+  const until=Math.max(...added.map(c=>c.expiryDay)),view=fleetView(s,entry);
+  const text=entry.ship.name+' at '+systemById[port].short+' · '+
+    added.map(j=>j.type+' to '+systemById[j.destination].short+', '+formatTallies(view.getContractPayout(j))+' gross on success through day '+j.expiryDay).join('. ')+
+    '. Approval must reach me before the offer closes.';
+  shipReport(s,entry.id,text,{kind:'Contract',sender:entry.ship.captain?.name??entry.ship.name,source:port,
+    vessel:entry.id,urgent:true,expires:until},signal);
+}
+export function shipJobOffers(s, entry, staff=false) {
   if (entry.orders.authority !== 'approval' || entry.ship.travelPlan || entry.orders.hold || entry.orders.dispatch?.mode === 'hold'
     || pendingStops(entry.orders.dispatch).length
     || dispatchDestination(entry) || s.getOtherRegularDuty(entry.id) || s.taskFleetFor(entry.id) || s.getSurveyAssignment(entry.id) || s.getMiningAssignment(entry.id)) return [];
   const view = fleetView(s, entry);
-  return entry.jobOffers.filter((job) => job.expiryDay >= s.day && job.origin === entry.ship.location)
+  return entry.jobOffers.filter((job) => job.expiryDay >= s.day && job.origin === entry.ship.location && (staff||offerKnown(s,entry,job)))
     .map((job) => evaluateOffer(s, entry, view, job)).filter(Boolean);
 }
 
@@ -1026,7 +1047,7 @@ export function shipJobCrew(s, entry, contract) {
 
 export function approveShipJob(s, id, contractId, { staff = false, reserveFloor = 0 } = {}) {
   const entry = getFleetShip(s, id);
-  const offer = entry && shipJobOffers(s, entry).find(({ contract }) => contract.id === contractId);
+  const offer = entry && shipJobOffers(s, entry,staff).find(({ contract }) => contract.id === contractId);
   if (!offer) return s.say('That offer is no longer available.', false);
   const blocker = workBlocker(s, entry);
   if (blocker) return s.say(blocker, false);
@@ -1272,7 +1293,7 @@ function fleetDay(s, entry, wasUnderway,desk) {
   recordOutpostShipCost(s, entry.id, payroll);
   FrontierFreight.recordShipCost(s, entry.id, payroll);
   Circuits.recordCircuitCost(s, entry.id, payroll);
-  recordOperations(ship, s.day, { costs: payroll });
+  recordOperations(ship, s.day, { costs: payroll, category:'payroll' });
   s.recordTaskFleetCost(entry.id, payroll);
   ServiceRoutes.recordFleetCost(s, entry, 'wages', payroll);
   Demand.recordFleetCost(s, entry, 'wages', payroll);
@@ -1459,11 +1480,8 @@ function portDay(s, entry, view,desk) {
     const missing = Math.min(target, ship.maxCrew) - entry.crew.length;
     // Avoid paying signing bonuses while the previous watch is still owed wages.
     if (missing > 0 && !s.getWageArrears().total && s.company.cash >= recruitmentCash(s)) {
-      const names = new Set([...s.company.crew, ...s.fleet.flatMap((e) => e.crew)].map((c) => c.name));
-      Characters.waypointSurvivorNames(s).forEach((name) => names.add(name));
-      applicantNames(s).forEach((name) => names.add(name));
-      s.formerCrewNames().forEach((name) => names.add(name));
-      s.officeCrewNames().forEach((name) => names.add(name));
+      const names = s.reservedCrewNames();
+      s.company.availableCrew.forEach(c => names.add(c.name));
       s.crewGenerator.generateUniqueBatch(missing, names, here.id).forEach((hand) => {
         const bonus = dailyPay(s, hand, ship, entry.id);
         if (spare() < bonus || s.company.cash < recruitmentCash(s, bonus)) return;
@@ -1749,7 +1767,10 @@ function workBrokers(s,entry,view,relief=null) {
     && !planFleetLeg(s, entry, contract.destination, contract.durationDays, null, { reserveFloor: reserveBalance(s) }).blocker);
   if (bookable) noteSuitableOffer(ship, s.day, bookable.contract);
   if (orders.authority === 'approval') {
-    entry.jobOffers = [...entry.jobOffers.filter((offer) => offer.origin === here.id && offer.expiryDay >= s.day), ...ranked.map(({ contract }) => contract)].slice(0, F.offersPerDay);
+    const retained=entry.jobOffers.filter(offer=>offer.origin===here.id&&offer.expiryDay>=s.day);
+    const added=ranked.slice(0,Math.max(0,F.offersPerDay-retained.length)).map(({contract})=>contract);
+    entry.jobOffers=[...retained,...added].slice(0,F.offersPerDay);
+    reportApprovals(s,entry,added);
     return;
   }
   if (ranked.length) {
@@ -2317,6 +2338,7 @@ function resolveFleetContract(s, entry, view, mods) {
   bookWorkSettlement(s, contract.type, paid, result);
   recordCrewRelations(s, entry.crew.filter(c=>c.isFit), result, contract.type, contract.risk, contract.crewMoments);
   rememberJob(s.day, entry.crew, ship, contract, result, { actor: decider });
+  sendDebrief(s,entry);
   ship.totalMissionsCompleted += 1;
   ship.historyLog.unshift(`Day ${s.day}: ${contract.type} resolved as ${result}.`);
   if (ship.historyLog.length > 100) ship.historyLog.length = 100;

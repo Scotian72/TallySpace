@@ -2,7 +2,9 @@
 
 A browser-based space logistics management sim. You and your co-founder share a tired skiff and find a warship in a decaying orbit. Get her flying, keep your crew paid, and build a company across the Tally Reach.
 
-Current version **v3.7.75**. Explore [native flora](docs/SETTLEMENT-ECOLOGY.md) on a settlement approach with **System → Planet → Survey flora**, then manage growth under **District map → Flora**. Send a second ship on an [independent deep survey](docs/DEEP-SURVEYS.md) while flying your own jobs. Decide whether to sell a discovery or keep it for the fleet. Open **Bridge → System** and select a planet, moon or belt. Survey locally, collect ore or water and compare frontier sites in the [survey log](docs/BODY-SURVEYS.md). On the **Bridge**, choose **Atlas → Sector → System** to explore a location before committing to travel. [Navigation guide](docs/NAVIGATION.md). In **Market → Commercial relations**, compare a rival’s bid with your own service record. [Freight and renewals](docs/FREIGHT-RIVALS.md) covers bulk lots, return fees and yard sales. In **Crew → The Forge**, open a [breakaway fleet](docs/BREAKAWAYS.md) to inspect each captain, ship and bid. Open **Crew → Ownership & succession** to compare buyouts, divide a fleet or name a successor. [Partnerships and company splits](docs/PARTNERSHIP.md) covers the terms, crew choices and financial risks. [Generations and Legacies](docs/GENERATIONS.md) adds founding relationships, children, rival employment and command reviews. See also the [pilot’s review](docs/PILOT-REVIEW-v3.7.60.md) or [250 changes](docs/CHANGES-v3.7.60.md).
+Current version **v3.8.0**. Start in the cockpit with your co-founder, walk the [command deck](docs/COMMAND.md) and check your terminal for news. Radio, courier and messenger drone delays apply in both directions.
+
+Explore [native flora](docs/SETTLEMENT-ECOLOGY.md) on a settlement approach with **System → Planet → Survey flora**, then manage growth under **District map → Flora**. Send a second ship on an [independent deep survey](docs/DEEP-SURVEYS.md) while flying your own jobs. Decide whether to sell a discovery or keep it for the fleet. Open **Bridge → System** and select a planet, moon or belt. Survey locally, collect ore or water and compare frontier sites in the [survey log](docs/BODY-SURVEYS.md). On the **Bridge**, choose **Atlas → Sector → System** to explore a location before committing to travel. [Navigation guide](docs/NAVIGATION.md). In **Market → Commercial relations**, compare a rival’s bid with your own service record. [Freight and renewals](docs/FREIGHT-RIVALS.md) covers bulk lots, return fees and yard sales. In **Crew → The Forge**, open a [breakaway fleet](docs/BREAKAWAYS.md) to inspect each captain, ship and bid. Open **Crew → Ownership & succession** to compare buyouts, divide a fleet or name a successor. [Partnerships and company splits](docs/PARTNERSHIP.md) covers the terms, crew choices and financial risks. [Generations and Legacies](docs/GENERATIONS.md) adds founding relationships, children, rival employment and command reviews. See also the [pilot’s review](docs/PILOT-REVIEW-v3.7.60.md) or [250 changes](docs/CHANGES-v3.7.60.md).
 
 **Try a working trip.** Use Bridge → Find to open Pilot’s notes. Test a load with a weaker buyer or a delay. In Market, size a ticket with cash set aside for payroll. For a regular supply agreement, try **Fill spare space** in the captain’s limits. Inspect the draft and assign a ship or save limits. Use Crew to compare two people across postings.
 
@@ -19,6 +21,11 @@ python3 -m http.server 8080
 Then open http://localhost:8080.
 
 ## How to play (short version)
+
+- On the **Bridge**, tap a numbered crewmate or choose their name. Ask about the watch, jobs, leads or home. The crew finder also lists visitors from ships docked with you. You can still use all the regular tabs.
+- On the starting skiff, compare repair money, labour and round trips before selling equipment. On a larger ship, try **Engineering**, **Mess**, **Quarters** and the deck guide. On a carrier, inspect parked craft on the **Flight line**.
+- Open **Console** or **Quarters** to read mail or hail a captain. The sent time tells you how old a report is. Use **Receive next signal** for a transmission due today. A letter may reach the wrong port first. Compare the deadline with the time a reply will take.
+
 
 The **Galactic Tally** is the standard unit of currency. Amounts in **Galactic Tallies** appear as **GT**.
 
@@ -313,6 +320,9 @@ You can welcome a child at port. Crew start households of their own over time. C
 
 ## Code layout
 
+- `src/engine/Wardroom.js` builds the watch list, contract advice and dated briefings. `src/data/wardroom.js` restores the archive. `src/engine/Dispatches.js` handles transport. `src/ui/CommandRoom.js`, `CommandArt.js` and `ShipPlan.js` draw and operate the decks offline.
+
+
 `Ecology.js` simulates native plants from `data/flora.js` and `FloraPanel.js` draws their growth and field guide. `DeepSurveys.js` handles independent scouting, return costs and discovery rights. `DeepSurveyPanel.js` renders orders and reports. `BodySurveys.js` records local expeditions and links to the existing frontier registry. `BodySurveyPanel.js` presents the survey log and flight orders. `SystemChart.js` reads current port services and ship movements. `WorldArt.js` draws the seeded orbital scenery and star fields. `Breakaways.js` manages per-ship accounts and disposals, `Accords.js` awards exclusive contracts, and `ReturnBookings.js` prices reserved return loads.
 
 `src/data/founding.js` defines the opening choices. `Legacies.js` keeps the family register and handles command reviews. `Equity.js` values the business and computes loyalties, `Partnership.js` handles votes, settlements and succession, and `Division.js` transfers assets and staff to Forge operators. `BoardDesk.js` displays the register of shareholders and offers. `Breakaways.js` handles crews, jobs, repairs and expansion. `Forge.js` settles contracts, payroll and ownership payouts. `CrewDepartures.js` places graduates with employers. `LegacyDesk.js` displays the register and Bridge reminders.
@@ -399,6 +409,8 @@ Fleet searches and recent costs live in Fleet.js and OperatingAccounts.js. YardC
 ## Changelog
 
 The portable build includes **Flight manual.html**. Inspect the ships, compare hulls and browse illustrated controls without opening a career.
+
+**v3.8.0** adds [walkable company spaces and personal mail](docs/COMMAND.md), delayed questions and replies, job debriefs, a repair comparison, scouting follow-ups and a compact Bridge. HQ has longer ship accounts and settlement warnings. Colonies can pace immigration. Save format 3 remains compatible.
 
 **v3.7.75** adds four planetary climates, eight plant species, independent botanical surveys, harvests and spreading hazards on the district map.
 

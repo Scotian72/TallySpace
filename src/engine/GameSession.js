@@ -84,6 +84,8 @@ import {aim as aimContact} from './ConvoyEscort.js';
 import { newOps } from '../data/fieldOps.js';
 import * as Raids from './SignalRaids.js';
 import { newWatch } from '../data/signalRaids.js';
+import { newCabin, restoreCabin, archive } from '../data/wardroom.js';
+import { cabinAction, sendBriefings } from './Wardroom.js';
 import { newDispatches } from '../data/dispatches.js';
 import * as Board from './Partnership.js';
 import { restoreBoard } from './Equity.js';
@@ -271,6 +273,7 @@ export default class GameSession {
     this.crewDepartures = Departures.newDepartures();
     this.forge=newForge();
     this.comms=newDispatches();
+    this.cabin=newCabin();
     this.crewRelations = newRelations();
     this.shoreLeave = [];
     this.companyHq = Hq.newCompanyHq();
@@ -604,6 +607,10 @@ export default class GameSession {
     Departures.disambiguateFormerCrew(s);
     s.legacy=restoreLegacy(s,data.legacy);
     s.comms=Dispatch.load(deepCopy(data.comms??{}),s.day,s.scenario==='derelict');
+    s.cabin=restoreCabin(data.cabin,s.day,s.comms.minute);
+    if(!data.cabin)for(const {sent,received,via,message} of [...s.comms.inbox].reverse()){
+      if(received<=Dispatch.now(s))archive(s,{sent,received,via,message});
+    }
     s.watch=Raids.load(s,data.watch);
     s.fieldOps=Field.load(s,data.fieldOps);
     if(s.pendingCombat?.raid)Field.restorePursuit(s);
@@ -718,6 +725,7 @@ export default class GameSession {
       board: deepCopy(this.board),
       forge:deepCopy(this.forge),
       comms:deepCopy(this.comms),
+      cabin:deepCopy(this.cabin),
       watch:deepCopy(this.watch),
       fieldOps:deepCopy(this.fieldOps),
       shoreLeave: deepCopy(this.shoreLeave),
@@ -1767,6 +1775,7 @@ export default class GameSession {
       ? Fleet.signFleetCrew(this, entry, person, { signing }) : this.signCrew(person, null, signing));
   }
   setFleetPost(id, index, postId) { return Fleet.setFleetPost(this, id, Number(index), postId); }
+  cabinAction(choice,key){return this.guard()??cabinAction(this,choice,key);}
   dispatchAction(choice,key){
     if(choice?.startsWith('field-'))return this.guard()??Field.action(this,choice.slice(6),key,Combat.startCombat);
     const result=this.guard()??(choice?.startsWith('intel-')?Raids.action(this,choice.slice(6),key):Postal.action(this,choice,key));
@@ -1866,6 +1875,9 @@ export default class GameSession {
     if (g) return g;
     if(action==='relief-ship'&&!FleetRelief.fuelKnown(this,this.getFleetShip(args[0])))
       return this.say('No fuel signal received yet.',false);
+    if(action==='ship-job'&&this.comms.enabled&&!this.readingDispatch&&
+        !this.getShipJobOffers(args[0]).some(row=>row.contract.id===args[1]))
+      return this.say('No current offer received from that ship.',false);
     const queued=Dispatch.transmit(this,action,args);
     if(queued)return queued;
     const execute = {
@@ -2546,6 +2558,9 @@ export default class GameSession {
     if(!this.isFleetView&&!abandoned&&contract.type==='Piracy')Postal.witness(this,contract.destination);
     if (Specialist.isCommission(contract)) Specialist.finishCommission(this, contract, result, paid);
     Raids.closeManifest(this,ship,contract);
+    if(!this.isFleetView&&!abandoned&&result==='SUCCESS'&&['Survey','Scouting'].includes(contract.type)){
+      this.cabin.survey={port:contract.destination,day:this.day,by:actor?.name??'Chart desk'};
+    }
     ship.activeContract = null;
   }
 
@@ -2666,6 +2681,7 @@ export default class GameSession {
     Comeback.beginDay(this);
     this.runDailySimulation();
     Comeback.endDay(this);
+    Requests.collectOnArrival(this);
     Forge.day(this,Fleet.promoteCaptain);
     Postal.postDay(this);
     Raids.day(this);
@@ -2799,7 +2815,7 @@ export default class GameSession {
     }
     Watches.advanceWatch(this, ship);
     for (const e of this.fleet) Watches.advanceWatch(this, e.ship, e);
-    recordOperations(ship, this.day, { costs: flagshipWages });
+    recordOperations(ship, this.day, { costs: flagshipWages, category:'payroll' });
     Mining.recordFlagshipCost(this, 'payroll', flagshipWages);
     this.recordTaskFleetCost(FleetCommand.FLAGSHIP, flagshipWages);
     if (docked && !this.comeback.ashore) {
@@ -2891,6 +2907,7 @@ export default class GameSession {
     }
 
     watchAssistance(this);
+    sendBriefings(this);
     Dispatch.processMail(this);
     PublicDistress.openPublicDistress(this);
     coordinatePatrolRelief(this);

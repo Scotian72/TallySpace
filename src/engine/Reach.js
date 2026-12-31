@@ -1,3 +1,5 @@
+import { signature } from '../data/wardroom.js';
+import {report as companyCircular} from './Dispatches.js';
 import { businessCycle, contractCut } from './BusinessCycle.js';
 // The living Reach: drifting station security, conditions on stations and
 // lanes, your standing at each station, a news feed, and Marrow Line, the
@@ -426,7 +428,8 @@ export function rivalWorksBoard(s, mult = 1) {
   if (s.selectedContractId === target.id) s.selectedContractId = null;
   r.strength = clamp(r.strength + R.rivalGainPerSnipe);
   s.stats.rivalSnipes = (s.stats.rivalSnipes ?? 0) + 1;
-  s.log(`${RIVAL.name} took the ${target.type} job to ${short(target.destination)} (${formatTallies(target.payout)}) off the board.`);
+  companyCircular(s,s.ship.location,`${RIVAL.name} took the ${target.type} job to ${short(target.destination)} (${formatTallies(target.payout)}) off the board.`,
+    null,false,{sender:RIVAL.owner,...signature({name:RIVAL.owner}),kind:'Rival',source:s.ship.location});
   return target;
 }
 

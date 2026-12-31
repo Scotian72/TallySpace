@@ -54,7 +54,7 @@ const MODULE_PRIORITY = ['cargo-pods', 'armor-plating', 'engine-tune', 'crew-ref
 //                     only fixes things when the ship can't launch. Used to
 //                     check that the game punishes bad play.
 export default class AutoplayBot {
-  constructor({ snapshot, seed, portWork = true, workPolicy = 'public', uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null, contact = null, demand = null, mining = null, territory = null, exerciseOutpost = false, exerciseYard = false, exerciseStation = false, exerciseColony = false, exerciseColonyTrade = false, exerciseHangar = false, exerciseRobotics = false, exerciseCareer = false, exerciseAcademy=false, exerciseFamily=false, exerciseDeep=false, exerciseBodies=false, exerciseRecon=false, exercisePursuit=false, exerciseSecurity=false, exerciseMail=false, exerciseForge=false, releaseOffers=false, exerciseFleetRadio = false, exerciseSpecialty = null, ignoreWreck = false }) {
+  constructor({ snapshot, seed, portWork = true, workPolicy = 'public', uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null, contact = null, demand = null, mining = null, territory = null, exerciseOutpost = false, exerciseYard = false, exerciseStation = false, exerciseColony = false, exerciseColonyTrade = false, exerciseHangar = false, exerciseRobotics = false, exerciseCareer = false, exerciseAcademy=false, exerciseFamily=false, exerciseDeep=false, exerciseBodies=false, exerciseRecon=false, exercisePursuit=false, exerciseSecurity=false, exerciseCabin=false, exerciseMail=false, exerciseForge=false, releaseOffers=false, exerciseFleetRadio = false, exerciseSpecialty = null, ignoreWreck = false }) {
     this.releaseOffers = releaseOffers;
     this.session = GameSession.fromSave(snapshot);
     this.session.rng.setState({ seed, state: seed });
@@ -67,6 +67,7 @@ export default class AutoplayBot {
     this.exercisePursuit=exercisePursuit;
     this.exerciseSecurity=exerciseSecurity;
     this.exerciseMail=exerciseMail;
+    this.exerciseCabin=exerciseCabin;
     this.exerciseForge=exerciseForge;
     this.workPolicy = workPolicy;
     this.trade = trade;
@@ -444,6 +445,11 @@ export default class AutoplayBot {
 
   takeActions() {
     const s = this.session;
+    if(this.exerciseCabin&&(this.exerciseCabin!=='weekly'||s.day%7===1)&&!s.guard()){
+      const person=s.company.crew.find(c=>!c.isFounder&&!c.career?.course&&c.personnelId&&s.day-(s.cabin.visits[c.personnelId]?.day??-14)>=14);
+      if(person&&s.cabin.lastTalk!==s.day&&!s.comeback.ashore)this.act('CABIN_TALK',s.cabinAction('listen','crew-'+person.personnelId));
+      if(s.cabin.letters.some(m=>!m.read))this.act('CABIN_MAIL',s.cabinAction('read-all'));
+    }
     if(this.exerciseDeep){
       for(const r of Object.values(s.exploration.reports)){
         if(r.status==='held')this.act('SELL_FIND',s.deepSurvey('sell',r.port,r.body));
@@ -1220,16 +1226,22 @@ export default class AutoplayBot {
     }
   }
 
-  replyToRequest({key,q,r,blocker,bonus,firm},careful){
+  replyToRequest({key,q,r,c,blocker,bonus,firm},careful){
       const s=this.session;
       const danger=q.kind==='danger';
       const spare=r.crew.filter(c=>c.isFit).length>r.ship.minCrew;
-      const action=danger?(careful||firm?s.company.cash>bonus*10?'bonus':'standDown':'insist'):
+      // Compare the generous leave policy with a return plan. A spare hand
+      // today does not guarantee a berth when the leave is over.
+      const planned=this.legacyPolicy==='roster'&&q.kind==='leave';
+      const covered=planned&&!blocker&&spare&&!s.shoreLeave.some(l=>l.from===r.id)&&
+        s.company.cash>=this.reserve()+21*s.crewDailyPay(c,r);
+      const action=planned?(covered?'first-berth':!q.delayed?'later':'decline'):
+        danger?(careful||firm?s.company.cash>bonus*10?'bonus':'standDown':'insist'):
         !blocker&&(q.kind==='promotion'||spare&&this.exerciseFamily)?'grant':
         !q.delayed?'later':'decline';
       if(action==='decline'&&q.due-s.day>2)return false;
       if(!this.act('CREW_REQUEST',s.answerRequest(key,action)).ok)return false;
-      this.report.responses[action]++;
+      this.report.responses[action==='first-berth'?'grant':action]++;
       return action!=='standDown';
   }
 

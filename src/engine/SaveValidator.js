@@ -1,3 +1,4 @@
+import { restoreCabin } from '../data/wardroom.js';
 import {validVoyage} from './DepotJobs.js';
 import { validColours } from '../data/shipColours.js';
 // Checks a save before it is loaded. Anything that would crash the game or
@@ -39,6 +40,7 @@ export function validateSave(input) {
   const fail = (msg) => { throw new SaveError(msg); };
 
   if (!Number.isInteger(data.day) || data.day < 1) fail(`Save has an invalid day (${data.day}).`);
+  if(data.cabin)data.cabin=restoreCabin(data.cabin,data.day,data.comms?.minute);
   if (!data.company || typeof data.company !== 'object') fail('Save has no company.');
   if (!isNum(data.company.cash)) fail('Save has an invalid cash balance.');
   if (!Array.isArray(data.company.crew) || !data.company.crew.length) fail('Save has no crew.');

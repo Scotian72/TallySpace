@@ -20,7 +20,7 @@ import { modValue } from './Modifiers.js';
 import { applyEffects } from './EventDirector.js';
 import { practise } from './Growth.js';
 import * as Sorties from './CarrierSorties.js';
-import { assembleFormation, battlePlan, cleanFormation, finishFormation, formationView, orderBlocker } from './BattleFormation.js';
+import { assembleFormation, battleRoster, battlePlan, cleanFormation, finishFormation, formationView, orderBlocker } from './BattleFormation.js';
 import { supportsPoweredEquipment } from './ShipPower.js';
 import { armourFactor, armourName, droneBlocker, droneTasks, jammerReady, pointDefense, repairTargets, spendStore, stores, weaponKind } from './FlightEquipment.js';
 import { shieldCrewMember } from './Robotics.js';
@@ -117,6 +117,9 @@ export function startCombat(s, enemyId, { threat = 50, contract = null, formatio
     lines: [`${e.ships[0].toUpperCase()}${e.ships.slice(1)}, closing. ${e.blurb}`],
     over: false
   };
+  s.pendingCombat.launchStores=battleRoster(s).map(({id,view})=>({
+    id,missiles:stores(view.ship,'missiles'),drones:stores(view.ship,'drones'),decoys:stores(view.ship,'decoys'),injuries:[]
+  }));
   s.stats.fights = s.stats.fights ?? { won: 0, surrendered: 0, fled: 0, beaten: 0, drawn: 0 };
   if (formation) s.stats.formationBattles = (s.stats.formationBattles ?? 0) + 1;
   s.log(`Fight: ${e.name} (threat ${threat}).`);
@@ -475,6 +478,7 @@ export function combatRound(s, tactic) {
           if (protectedCrew) where += ` ${protectedCrew}`;
           else {
             const days = s.injureCrew(who, rng.int(2, 5));
+            if(days)c.launchStores?.find(row=>row.id===target.id)?.injuries.push(who.name);
             if (days) where += ` ${who.name} is hurt (${days} days).`;
           }
         }
@@ -599,6 +603,17 @@ function finish(s, outcome, lines, secured=null) {
     text,
     changes
   };
+  for(const {view,id,startHull} of battleRoster(s)){
+    const {ship}=view,manifest=c.launchStores?.find(r=>r.id===id);
+    const usage=['missiles','decoys','drones'].flatMap(k=>{
+      const spent=manifest?manifest[k]-stores(ship,k):0;
+      return spent>0?[spent+' '+k]:[];
+    });
+    const injuries=manifest?.injuries??[];
+    const condition=ship.integrity<=0?'lost':ship.integrity<=R.beatenAt?'disabled':'hull';
+    changes.push(ship.name+' · '+condition+' '+startHull+'% → '+ship.integrity+'%'+
+      (usage.length?' · used '+usage.join(', '):'')+(injuries.length?' · injured '+injuries.join(', '):''));
+  }
   const from = s.ship.travelPlan?.from ?? s.ship.location;
   const to = s.ship.travelPlan?.to ?? from;
   exchanges.set(s.lastEventResult, exchanges.get(c));
@@ -634,6 +649,11 @@ export function cleanCombat(c) {
     ...(raid&&c.escort?{escort:escortState(c.escort),aim:c.aim==='escort'?'escort':'transport',stopped:c.stopped===true}:{}),
     ...(raid?{raid:c.raid,committed:c.committed===true||c.round>1||c.boarding===true,
       boarding:c.boarding===true&&c.enemyHull>0}:{}),
+    ...(Array.isArray(c.launchStores)?{launchStores:c.launchStores.filter(r=>typeof r?.id==='string'&&
+      /^(flagship|response|FS-\d+)$/.test(r.id)).slice(0,6).map(r=>({id:r.id,
+        missiles:Math.floor(num(r.missiles,0,9999,0)),decoys:Math.floor(num(r.decoys,0,9999,0)),
+        drones:Math.floor(num(r.drones,0,9999,0)),injuries:Array.isArray(r.injuries)?r.injuries.filter(n=>typeof n==='string'&&n.length<=120).slice(0,8):[]
+      }))}:{}),
     enemy: c.enemy,
     name: ENEMIES[c.enemy].name,
     ships: ENEMIES[c.enemy].ships,

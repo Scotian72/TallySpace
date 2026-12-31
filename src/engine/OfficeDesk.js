@@ -127,7 +127,7 @@ function quote(s, target, floor) {
   const [kind, id] = target.split(':');
   if (kind === 'ship') {
     const entry = Fleet.getFleetShip(s, id);
-    return entry ? Fleet.shipJobOffers(s, entry).map((offer) => ({
+    return entry ? Fleet.shipJobOffers(s, entry,true).map((offer) => ({
       ...offer, label: entry.ship.name, destination: offer.contract.destination,
       launch: () => Fleet.approveShipJob(s, id, offer.contract.id, { staff: true, reserveFloor: floor })
     })) : [];

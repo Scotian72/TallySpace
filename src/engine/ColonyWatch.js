@@ -7,7 +7,7 @@ import { FRONTIER_TENDERS } from '../data/frontierTenders.js';
 // Rank the next delivery by depletion, not the size of the warehouse. Only
 // confirmed cargo offsets a gap. This conservative watch doesn't assume that
 // tomorrow's production, a new bid or a future harvest will succeed.
-export function supplyWatch(p, inbound) {
+export function supplyWatch(p, inbound, lead=6) {
   const c=p.colony;
   if(!c?.opened)return [];
   const mouths=c.population+(c.landing?.people??0);
@@ -23,8 +23,8 @@ export function supplyWatch(p, inbound) {
     const dock=orbit?Math.floor(stock/orbit):null;
     const gap=kit && ['metals','parts'].includes(good)?Math.max(0,kit[good]+2-local):0;
     const emergency=!!c.shortages.includes(good) && !c.isolation;
-    const ground=c.isolation?0:Math.max(gap,Math.max(0,Math.ceil(6*surface)-local));
-    const units=Math.max(0,Math.max(ESSENTIALS[good],plannedFloor(p,good))+ground-stock-incoming);
+    const ground=c.isolation?0:Math.max(gap,Math.max(0,Math.ceil(lead*surface)-local));
+    const units=Math.max(0,Math.max(ESSENTIALS[good],plannedFloor(p,good),lead>6?Math.ceil(lead*orbit):0)+ground-stock-incoming);
     const shortage=emergency||!!(orbit&&stock<Math.ceil(orbit));
     const days=Math.min(dock??Infinity,c.isolation?Infinity:home??Infinity);
     const rank=shortage?0:days<=3?1:days<=7?2:gap?3:4;
@@ -35,8 +35,8 @@ export function supplyWatch(p, inbound) {
 
 // Bids use the same lots the player can request. If a small shortfall
 // requires a full market lot, the price still has to fit the authorization.
-export function reliefOrder(p,room,inbound,lots) {
-  for(const row of supplyWatch(p,inbound)) {
+export function reliefOrder(p,room,inbound,lots,lead=6) {
+  for(const row of supplyWatch(p,inbound,lead)) {
     const good=row.good;
     if(!row.units || p.tenders.active.some(t=>t.good===good))continue;
     const sizes=lots(room(good)).filter(n=>n>0).sort((a,b)=>a-b);

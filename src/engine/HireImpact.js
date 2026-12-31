@@ -1,5 +1,6 @@
 // Quote a hire on a shadow roster. Do not move a recruit, spend cash or roll
 // the next job board just because a player opened the crew panel.
+import { offerKnown } from './Fleet.js';
 import { dailyPay } from './Payroll.js';
 import { fleetBerth } from './HullLifecycle.js';
 import { shortCrewEffects } from './Modifiers.js';
@@ -27,7 +28,8 @@ export function hireImpact(s, person, entry = null, terms = {}) {
   const board = entry && entry.ship.location !== s.ship.location ? entry.jobOffers : s.contractBoard.contracts;
   const jobs = [];
   if (free >= 0) for (const job of board ?? []) {
-    if (job.origin !== view.ship.location || !Number.isFinite(job.risk)) continue;
+    if (job.origin !== view.ship.location || !Number.isFinite(job.risk) || job.expiryDay < s.day) continue;
+    if (entry && !offerKnown(s, entry, job)) continue;
     const previous = before.getContractFitBlocker(job);
     const next = view.getContractFitBlocker(job);
     if (previous && next) continue;

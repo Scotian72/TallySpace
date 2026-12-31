@@ -2,14 +2,23 @@ import { STATION_RULES } from '../data/frontierStation.js';
 
 export const STAFF = 48;
 export const policies = {
-  arrivals: { invite: 'Invitations only', open: 'Open settlement', closed: 'Close immigration' },
+  arrivals: { invite: 'Invitations only', open: 'Open settlement', paced:'Paced arrivals', closed: 'Close immigration' },
   tax: { exempt: 'No tax', local: '10% payroll tax', high: '30% payroll tax' },
   charter: { standard: 'Standard hours', rest: 'Guaranteed leave', overtime: 'Extended shifts' }
 };
 export const civicDefaults = () => ({ arrivals: 'invite', tax: 'exempt', charter: 'standard',
-  approval: 75, immigrants: 0, departed: 0 });
+  approval: 75, immigrants: 0, departed: 0, reviews:[], disruptions:newDisruptions() });
 
-export function restoreCivic(c, raw) {
+const causes=['orbit','utilities','supplies','health','habitat','policy'];
+const newDisruptions=()=>Object.fromEntries(causes.map(key=>[key,0]));
+function readDays(raw){
+  return Object.fromEntries(causes.map(k=>[k,Number.isSafeInteger(raw?.[k])?Math.max(0,Math.min(7,raw[k])):0]));
+}
+export function restoreCivic(c, raw, day) {
+  c.disruptions=readDays(raw.disruptions);
+  c.reviews=(Array.isArray(raw.reviews)?raw.reviews:[]).filter(r=>Number.isSafeInteger(r?.day)&&r.day>0&&r.day<=day&&
+    ['population','approval','left','joined'].every(k=>Number.isSafeInteger(r[k])&&r[k]>=0&&r[k]<100000))
+    .slice(0,4).map(({day,population,approval,left,joined,causes})=>({day,population,approval,left,joined,causes:readDays(causes)}));
   for (const [field, table] of Object.entries(policies)) {
     if (typeof raw[field] === 'string' && Object.hasOwn(table, raw[field])) c[field] = raw[field];
   }
@@ -57,26 +66,43 @@ export function populationDay(s, project, c, capacity, note, outages = 0) {
   const trouble = outages > 0 || !project.online || c.shortages.length || c.health < 60 || c.habitat < 65;
   const morale = (c.charter === 'rest' ? 4 : c.charter === 'overtime' ? -3 : 2)
     - (c.tax === 'high' ? 5 : c.tax === 'local' ? 1 : 0) - (trouble ? 7 : 0);
+  const issues=c.disruptions={...(c.disruptions??newDisruptions())};
+  const factors={orbit:!project.online,utilities:outages>0,supplies:c.shortages.length,health:c.health<60,
+    habitat:c.habitat<65,policy:c.tax==='high'||c.charter==='overtime'};
+  for(const key of causes)if(factors[key])issues[key]=Math.min(7,issues[key]+1);
   c.approval = clamp(c.approval + morale);
   if ((s.day - c.opened) % 7) return;
+  const review={day:s.day,population:c.population,approval:c.approval,left:0,joined:0,causes:issues};
+  c.reviews=[review,...(c.reviews??[])].slice(0,4);
+  c.disruptions=newDisruptions();
   if (c.approval <= 30 && c.population > 1) {
     const leaving = Math.min(c.population - 1, Math.ceil(c.population / 8));
     c.population -= leaving;
     c.departed += leaving;
+    review.left=leaving;review.population=c.population;
     note(leaving + ' residents left. Check supplies, shifts and taxes.');
     return;
   }
-  const places = Math.min(3, capacity - c.population - (c.landing?.people ?? 0));
-  if (c.arrivals !== 'open' || c.approval < 65 || trouble || places <= 0 || project.incidents?.local?.kind === 'habitat') return;
+  const paced=c.arrivals==='paced';
+  if(paced&&(Object.values(issues).some(Boolean)||c.approval<75))return;
+  const places = Math.min(paced?1:3, capacity - c.population - (c.landing?.people ?? 0));
+  if ((!paced&&c.arrivals !== 'open') || c.approval < 65 || trouble || places <= 0 || project.incidents?.local?.kind === 'habitat') return;
   const daily = Math.ceil((c.population + places) / 9);
-  if (c.stock.food < 3 * daily || c.stock.water < 3 * daily || c.stock.medicine < 1) return;
+  const days=paced?7:3;
+  if (c.stock.food < days*daily || c.stock.water < days*daily || c.stock.medicine < (paced?Math.ceil((c.population+places)/18)*3:1)) return;
   c.population += places;
   c.immigrants += places;
+  review.joined=places;review.population=c.population;
   note(places + ' settlers paid their own passage. Population ' + c.population + '.');
 }
 
 // Daily approval can change before the weekly migration check. Give the
 // owner a date and an action without promising a departure or an arrival.
+export function weeklyReview(r){
+  const details=Object.entries(r.causes).filter(([,n])=>n).map(([k,n])=>k+' '+n+'d');
+  return 'Day '+r.day+' · '+r.population+(r.population===1?' resident · ':' residents · ')+r.approval+'% approval · '+r.joined+' arrived, '+r.left+' left. '+
+    (details.length?'Pressures this week · '+details.join(', '):'No service or policy pressures recorded.');
+}
 export function populationReview(day,c,online){
   if(!c?.opened)return null;
   const next=day+7-((day-c.opened)%7);
@@ -90,6 +116,7 @@ export function populationReview(day,c,online){
   if(c.shortages.length||c.health<60||c.habitat<65)warnings.push('Restore supplies, health and habitat before expanding.');
   if(c.tax==='high'||c.charter==='overtime')warnings.push('Review taxes and shifts to improve approval.');
   if(!spare)warnings.push('Housing has no unreserved places.');
+  else if(c.arrivals==='paced')warnings.push('Paced arrivals need a clear review week, 75% approval and seven days of reserves.');
   else if(c.arrivals!=='open')warnings.push(c.arrivals==='closed'?'Immigration is closed.':'Invitation only. Book a landing or allow independent arrivals.');
   else if(c.approval<65)warnings.push('Independent arrivals need 65% approval.');
   else if(c.stock.food<meals||c.stock.water<meals||c.stock.medicine<1)

@@ -29,6 +29,7 @@ export function finalizeBotReport(report, session) {
   const {delivered,late,fees,launched}=session.comms;
   report.fieldOps={...session.fieldOps.stats};
   report.security={...session.watch.stats};
+  report.cabin={talks:session.cabin.conversations,received:session.cabin.next-1,unread:session.cabin.letters.filter(m=>!m.read).length};
   report.mail={delivered,late,fees,launched};
   const firms=session.forge.firms;
   report.forge={started:firms.length,closed:firms.filter(f=>f.closed).length,

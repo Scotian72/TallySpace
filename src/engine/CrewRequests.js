@@ -1,3 +1,6 @@
+import {signature} from '../data/wardroom.js';
+import { impoundBlocker } from './DebtRecovery.js';
+import { report, shipReport, heard } from './Dispatches.js';
 import { deposit } from '../data/forge.js';
 import { REQUEST_RULES as rules } from '../data/crewLife.js';
 import { focusAccepts } from '../data/companyWork.js';
@@ -32,6 +35,7 @@ const valid=(q,day)=>q&&kinds.includes(q.kind)&&text(q.reason)&&text(q.title)&&t
 
 export function restoreRequests(c,day){
   for(const key of ['request','objection']){
+    if(c[key]?.signal&&!/^crew-\d+-\d+-[a-z]+$/.test(c[key].signal))delete c[key].signal;
     if(!valid(c[key],day)||(key==='objection')!==(c[key].kind==='danger'))delete c[key];
   }
   const history=Array.isArray(c.requestLog)?c.requestLog.filter(x=>date(x?.day,day)&&kinds.includes(x.kind)
@@ -50,7 +54,7 @@ export function loadLeave(s,data,toCrew){
     const person=toCrew(l.person);
     delete person.request;
     delete person.objection;
-    rows.push({person,...(prize?{prizeDue:l.prizeDue}:{}),port:l.port,start:l.start,from:l.from,pay:l.pay,post:Object.hasOwn(POSTS,l.post)?l.post:null});
+    rows.push({person,...(prize?{prizeDue:l.prizeDue}:l.firstBerth===true?{firstBerth:true}:{}),port:l.port,start:l.start,from:l.from,pay:l.pay,post:Object.hasOwn(POSTS,l.post)?l.post:null});
     used.add(person.name);
   }
   return rows;
@@ -66,7 +70,8 @@ function remember(s,c,q,answer){
   if(answer==='ignored'&&q.kind==='danger')c.civilDutiesThrough=Math.max(c.civilDutiesThrough??0,s.day+rules.protection-1);
   if(answer!=='later')delete c[q.kind==='danger'?'objection':'request'];
   const message=c.name+' · '+memoryLine(log[0]);
-  s.log(message);
+  if(q.signal&&!heard(s,q.signal))shipReport(s,q.from,message,{kind:'Crew',sender:c.name});
+  else s.log(message);
   return {ok:true,message};
 }
 
@@ -79,7 +84,9 @@ function ask(s,c,id,proposal){
   identifyCrew(s,c);
   const urgent=proposal.kind==='danger';
   const q=c[urgent?'objection':'request']={day:s.day,due:s.day+(urgent?rules.objection:rules.reply),from:id,...proposal};
-  s.log(c.name+' · '+q.title+'. Review Crew → Requests before day '+q.due+'.');
+  const text=c.name+' · '+q.title+'. Review Crew → Requests before day '+q.due+'.';
+  if(s.comms.enabled)q.signal='crew-'+c.personnelId+'-'+s.day+'-'+q.kind;
+  shipReport(s,id,text,{kind:'Crew',sender:c.name,...signature(c),expires:q.due-1,urgent:true},q.signal);
   return q;
 }
 
@@ -116,16 +123,22 @@ function consider(s,rows,row,c,net){
 const atPort=(s,r)=>r&&!r.ship.travelPlan&&!r.ship.activeContract&&!s.taskFleetFor(r.id)?.run;
 function returnTo(s,l){
   return posts(s).filter(r=>r.id!=='office'&&atPort(s,r)&&r.ship.location===l.port
-    &&r.crew.length<r.ship.maxCrew&&(r.id!=='flagship'||s.hasOpenBunk()));
+    &&r.ship.integrity>0&&!r.ship.laidUp&&!impoundBlocker(s,r.id,r.ship)
+    &&r.crew.length<r.ship.maxCrew&&(r.id!=='flagship'||!s.comeback.ashore&&!s.comeback.job&&s.hasOpenBunk()));
 }
 
-function rejoin(s,l,r){
+function rejoin(s,l,r,automatic=false){
   s.shoreLeave.splice(s.shoreLeave.indexOf(l),1);
   const c=l.person;
   c.post=l.post&&!r.crew.some(m=>m.post===l.post)?l.post:null;
   r.crew.push(c);
   r.ship.crewCount=r.crew.length;
   recordPosting(s,c,r.ship,l.prizeDue?'Rejoined after prize duty':'Returned from family leave');
+  if(automatic&&s.comms.enabled){
+    shipReport(s,r.id,'I’m back on watch aboard '+r.ship.name+' at '+port(l.port)+'.',
+      {kind:'Crew',sender:c.name,...signature(c)});
+    return;
+  }
   return s.say(c.name+' rejoined '+r.ship.name+' at '+port(l.port)+'.');
 }
 
@@ -133,6 +146,24 @@ export function collect(s,personId,id){
   const l=s.shoreLeave.find(x=>x.person.personnelId===personId);
   const ship=l&&s.day>=readyDay(l)&&returnTo(s,l).find(r=>r.id===id);
   return ship?rejoin(s,l,ship):s.say('Dock a free ship with a spare bunk after leave ends.',false);
+}
+
+function takeBerth(s,l){
+  const ships=returnTo(s,l);
+  const pickup=ships.find(r=>r.id===l.from)??(l.firstBerth&&!l.prizeDue?ships[0]:null);
+  if(!pickup)return false;
+  rejoin(s,l,pickup,true);
+  return true;
+}
+
+// Busy ships may unload and accept work in a single port call. The morning
+// check runs before movement. Check again after docking, without a second
+// payroll, fatigue update or reminder. Prize duty has a separate release.
+export function collectOnArrival(s){
+  if(s.isOver||!s.shoreLeave.length)return;
+  for(const l of [...s.shoreLeave]){
+    if(!l.prizeDue&&s.day>=readyDay(l))takeBerth(s,l);
+  }
 }
 
 function leaveDay(s){
@@ -150,9 +181,11 @@ function leaveDay(s){
     c.fatigue=Math.max(0,c.fatigue-8);
     if(c.life)c.life.visit=s.day;
     if(s.day<readyDay(l))continue;
-    const original=returnTo(s,l).find(r=>r.id===l.from);
-    if(original)rejoin(s,l,original);
-    else if(s.day===readyDay(l))s.log(c.name+' awaits pickup at '+port(l.port)+' on full pay.');
+    if(!takeBerth(s,l)&&(s.day-readyDay(l))%28===0){
+      const text=c.name+' · I’m ready for pickup at '+port(l.port)+'. I’m still on '+money(l.pay)+'/day. '+
+        (l.firstBerth?'I can join the first free company ship here.':'Please send a ship with a spare bunk.');
+      report(s,l.port,text,null,false,{kind:'Crew',sender:c.name,...signature(c),source:l.port,urgent:true,expires:s.day+27});
+    }
   }
 }
 
@@ -251,7 +284,7 @@ export function queue(s){
   const rows=posts(s);
   const pending=[];
   for(const r of rows)for(const c of r.crew)for(const q of [c.objection,c.request]){
-    if(!q)continue;
+    if(!q||q.signal&&!heard(s,q.signal))continue;
     const dest=rows.find(t=>q.target===t.id);
     const danger=q.kind==='danger';
     const bonus=2*Math.max(60,s.crewDailyPay(c,r));
@@ -270,6 +303,11 @@ export function answer(s,key,action,release){
   const item=queue(s).find(row=>row.key===key);
   if(!item)return s.say('This request has closed.',false);
   const {q,c,r,dest,bonus,firm,blocker}=item;
+  const firstBerth=action==='first-berth';
+  if(firstBerth){
+    if(q.kind!=='leave')return s.say('First berth applies to family leave only.',false);
+    action='grant';
+  }
   if(s.day>=q.due||q.from!==r.id)return s.say('This request has changed.',false);
   if(q.kind==='danger'){
     if(action==='standDown')c.civilDutiesThrough=Math.max(c.civilDutiesThrough??0,s.day+rules.protection-1);
@@ -289,7 +327,7 @@ export function answer(s,key,action,release){
     const index=r.crew.indexOf(c);
     if(q.kind==='leave'){
       const pay=s.crewDailyPay(c,r);
-      s.shoreLeave.push({person:c,from:r.id,port:r.ship.location,start:s.day,pay,post:c.post??null});
+      s.shoreLeave.push({person:c,from:r.id,port:r.ship.location,start:s.day,pay,post:c.post??null,...(firstBerth?{firstBerth:true}:{})});
       if(r.id==='flagship'&&s.flagshipDeputy===c.personnelId)s.flagshipDeputy=null;
       r.crew.splice(index,1);
       release(r.ship,r.crew,c);
@@ -312,7 +350,7 @@ export function alert(s){
   const row=queue(s).find(({q})=>q.day===s.day||q.due===s.day+1);
   if(row)return row.c.name+' · '+row.q.title+'. Review Crew → Requests before day '+row.q.due+'.';
   const pickup=s.shoreLeave.find(l=>readyDay(l)===s.day);
-  return pickup?pickup.person.name+' awaits pickup at '+port(pickup.port)+'.':null;
+  return pickup?pickup.person.name+' due back at '+port(pickup.port)+'.':null;
 }
 
 export function requestProblems(s){

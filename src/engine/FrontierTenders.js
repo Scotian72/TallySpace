@@ -76,6 +76,14 @@ function laneTime(path, step, pace) {
 
 const tripTime = (path, pace) => path.slice(1).reduce((sum, _, i) => sum + laneTime(path, i, pace), 0);
 
+// A commissioned governor plans for an ordinary loaded crossing plus four
+// days for bids, loading and the next surface shuttle. Budgets, warehouse
+// capacity, prior bookings and the owner's reserve still limit every order.
+export function reliefDays(project,path) {
+  if(!project.cabinet?.staff.governor||!project.cabinet.supplies.limit)return 6;
+  return Math.min(21,Math.max(10,tripTime(path,1)+4));
+}
+
 export function tradingPartners(s, project, path) {
   const depot = systemById[path[0]];
   const preferred = COMPANIES.filter((company) => company.home === depot.id || company.regions.includes(systemById[project.port].region)
@@ -212,7 +220,7 @@ export function governorSupply(s, project, path, room, note) {
   // Include domestic supply flights and incoming cargo in room(). Keep
   // one posting per good and at most one new invitation per day.
   const inbound=good=>Object.values(project.orders).reduce((sum,o)=>sum+o.manifest[good],inboundTender(project,good));
-  const wanted=reliefOrder(project,room,inbound,lotsFor);
+  const wanted=reliefOrder(project,room,inbound,lotsFor,reliefDays(project,path));
   if (wanted && book.active.length < R.maxOpen && remaining() > 0) {
     const {good,units}=wanted;
     if (order('tender-post', good + ':' + units).ok) {

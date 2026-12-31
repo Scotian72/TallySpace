@@ -104,7 +104,7 @@ export function serviceHull(s, id, action) {
   } else {
     s.company.cash -= cost;
     s.trackFinance({ repair: cost });
-    recordOperations(ship, s.day, { costs: cost });
+    recordOperations(ship, s.day, { costs: cost, category:'repair' });
   }
   return s.say(`${ship.name} booked at the yard for ${formatTallies(cost)}. ${serviceBlocker(ship)}`);
 }

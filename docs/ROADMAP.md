@@ -4,7 +4,9 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.7.75)
+## 1. Where things stand (v3.8.0)
+
+[Command deck](COMMAND.md) brings people, jobs and the post together. Test ship operations from the cockpit, larger deck, company office and settlement council. Remote reports travel through the dispatch network. A future pass should extend that rule to more of the strategic dashboards and make the cost of company support ships easier to compare with hiring a carrier.
 
 [Settlement ecosystems](SETTLEMENT-ECOLOGY.md) connect fleet surveys, useful and dangerous native plants, district development, air pollution and surface stores. Field orders are manual. Plant processing chains and interplanetary transplanting remain open.
 

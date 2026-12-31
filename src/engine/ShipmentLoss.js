@@ -2,11 +2,11 @@
 // Legacy returns did not retain the winning account, so do not guess it.
 export function cancelLostHaul(s, shipId) {
   const b = s.powers, h = b?.haul;
+  if (b?.concession?.preferred === shipId) b.concession.preferred = null;
   if (!h || h.shipId !== shipId) return;
   const buyer = b.accounts[h.buyer];
   const refund = h.phase === 'return' ? h.price * h.cases : 0;
   b.haul = null;
-  if (b.concession?.preferred === shipId) b.concession.preferred = null;
   let result = 'Settlement supplier lost. No sale.';
   if (refund && buyer && buyer.spending >= refund) {
     buyer.spending -= refund;

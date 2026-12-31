@@ -23411,6 +23411,674 @@ test('ORBT3 traffic follows flight plans and escapes player ship names',()=>{
   assert.doesNotMatch(screen,/<test>/);
 });
 
+import { companyRooms, talk, sendBriefings } from '../src/engine/Wardroom.js';
+import { commandRoom } from '../src/ui/CommandRoom.js';
+test('WARD1 talking on the skiff uses a known crewmate, an actual contract and a two-week memory',()=>{
+  const g=newDerelictGame({seed:12,tiered:true});
+  const a=companyRooms(g),m=a.roster[0],old=m.person.morale;
+  assert.ok(a.skiff&&m.person.isPartner);
+  const job=talk(g,m,'work');
+  assert.ok(g.findPostedContract(job.offer));
+  assert.equal(g.cabinAction('listen','crew-invalid').ok,false);
+  assert.ok(g.cabinAction('listen',m.key).ok);
+  assert.equal(m.person.morale,Math.min(100,old+1));
+  const h=roundTrip(g);
+  assert.equal(h.cabinAction('rush',m.key).ok,false);
+  assert.match(talk(h,companyRooms(h).roster[0],'personal').text,/made time/);
+  assert.equal(h.cabin.letters.length,1);
+  h.day+=14;
+  assert.ok(h.cabinAction('rush',m.key).ok);
+  assert.match(talk(h,companyRooms(h).roster[0],'personal').text,/back to work/);
+});
+test('WARD2 no title, contents, sender or unread marker appears before local radio arrival, including on reload',()=>{
+  const g=dispatchFixture();
+  Radio42.report(g,'arclight-yard','PRIVATE MANIFEST',null,false,{sender:'Radio Finch',kind:'Company'});
+  const h=roundTrip(g),terminal=()=>commandRoom({watchRoom:{room:'quarters',pos:{x:7,y:3},filter:'All',limit:6,page:0}},h,String);
+  assert.doesNotMatch(terminal(),/PRIVATE MANIFEST|Radio Finch/);
+  assert.deepEqual(h.cabin.letters,g.cabin.letters);assert.equal(h.comms.inbox.length,1);
+  assert.ok(h.dispatchAction('listen').ok);
+  const letter=h.cabin.letters[0];
+  assert.equal(letter.received-letter.sent,12);assert.match(terminal(),/Radio Finch/);
+  assert.equal(letter.read,false);assert.ok(h.cabinAction('read',letter.id).ok);
+  assert.equal(roundTrip(h).cabin.letters[0].read,true);
+});
+test('WARD3 an interstellar captain report follows the flagship to its new port, without leaking into the log',()=>{
+  const g=dispatchFixture('hollow-drift');
+  Radio42.shipReport(g,'FS-1','Cargo held on arrival',{sender:'M. Vale',kind:'Fleet'});
+  assert.equal(g.comms.packets[0].mode,'pickup');
+  assert.ok(!g.company.eventLog.some(t=>t.includes('Cargo held')));
+  const h=roundTrip(g);
+  h.ship.location='arclight-yard';
+  h.day++;Radio42.processMail(h);
+  assert.deepEqual(h.cabin.letters,g.cabin.letters);
+  for(let i=0;i<14&&h.cabin.letters.length===1;i++){h.day++;Radio42.processMail(h);if(h.comms.packets[0]?.mode==='radio')h.dispatchAction('listen')}
+  assert.equal(h.cabin.letters[0].sender,'M. Vale');
+  assert.ok(h.cabin.letters[0].received>h.cabin.letters[0].sent);
+  assert.equal(h.comms.packets.length,0);
+});
+test('WARD4 bad mail is discarded and an expired dispatch cannot appear after repairs',()=>{
+  const g=dispatchFixture();g.ship.compartments.bridge=10;
+  Radio42.report(g,'arclight-yard','Waiting for repairs',null,false,{sender:'Ops',kind:'Company'});
+  g.day+=22;Radio42.processMail(g);g.ship.compartments.bridge=90;Radio42.processMail(g);
+  assert.deepEqual(g.cabin.letters.map(x=>x.kind),['Dispatch']);
+  const raw=g.toSave();raw.cabin.letters=[{},null,{kind:'Crew',id:3,received:1e10,sender:'P'}];raw.cabin.visits={'x':{}};
+  assert.equal(GameSession.fromSave(raw).cabin.letters.length,0);
+});
+test('WARD5 visiting captains leave the room when a ship departs, while signed letters stay',()=>{
+  const g=dispatchFixture('new-canaan');
+  const who=companyRooms(g).roster.find(x=>x.key==='guest-FS-1');
+  assert.ok(who);sendBriefings(g);
+  const from=who.person.name;
+  assert.ok(g.cabin.letters.some(x=>x.sender===from));
+  g.fleet[0].ship.location='arclight-yard';
+  assert.ok(!companyRooms(g).roster.some(x=>x.key===who.key));
+  assert.equal(g.cabinAction('listen',who.key).ok,false);
+  assert.ok(g.cabin.letters.some(x=>x.sender===from));
+});
+
+
+test('WARD6 a report from a moving courier must dock before it can send by radio',()=>{
+  const g=dispatchFixture(),ship=g.fleet[0].ship;
+  ship.travelPlan={from:'new-canaan',to:'arclight-yard',totalDays:2,daysRemaining:1};
+  Radio42.shipReport(g,'FS-1','Hold pressure falling',{kind:'Fleet',vessel:'FS-1',sender:'Engineer'});
+  Radio42.processMail(g);
+  assert.equal(g.comms.packets[0].aboardSource,'FS-1');
+  assert.equal(g.cabin.letters.length,1);
+  ship.travelPlan=null;ship.location='arclight-yard';g.day++;
+  Radio42.processMail(g);
+  assert.equal(g.comms.packets[0].mode,'radio');
+  const h=roundTrip(g);
+  assert.equal(h.cabin.letters.length,1);assert.ok(h.dispatchAction('listen').ok);
+  assert.equal(h.cabin.letters[0].received-h.cabin.letters[0].sent,1452);
+  assert.equal(h.cabin.letters[0].vessel,'FS-1');
+});
+test('WARD7 future mail is discarded to the minute, including when migrating a legacy inbox',()=>{
+  const g=dispatchFixture(),raw=g.toSave();
+  raw.cabin.letters[0].received++;raw.comms.inbox[0].received++;
+  assert.equal(GameSession.fromSave(raw).cabin.letters.length,0);
+  delete raw.cabin;assert.equal(GameSession.fromSave(raw).cabin.letters.length,0);
+  const old=g.toSave();delete old.cabin;assert.equal(GameSession.fromSave(old).cabin.letters.length,1);
+});
+test('WARD8 every room, seat and terminal can be reached by walking from the lift',async()=>{
+  const {layout,seatPlan}=await import('../src/ui/CommandArt.js');
+  for(const room of Object.keys(seatPlan))for(const kind of ['bridge','solo','skiff']){
+    const deck=layout(room,kind,Array(6)),start={x:7,y:4};
+    assert.ok(walkable(7,4,deck));
+    for(const stop of deck.stops){
+      const path=deckPath(start,stop,true,deck);
+      assert.ok(beside(path.at(-1)??start,stop),room+' '+kind+' '+JSON.stringify(stop));
+    }
+  }
+});
+test('WARD9 a hired governor is at the colony while an absent officer cannot be interviewed',()=>{
+  const g=gridColony();
+  appoint(g,'hire:governor:0');
+  g.ship.location=g.outposts.project.port;
+  const gov=companyRooms(g).roster.find(r=>r.key==='site-governor');
+  assert.ok(gov?.person.name);
+  assert.match(talk(g,gov,'watch').text,/resident/);
+  g.ship.location='new-canaan';assert.ok(!companyRooms(g).roster.some(r=>r.key==='site-governor'));
+});
+test('WARD10 only berthed craft can be toured and pilots in flight cannot meet in person',()=>{
+  const {game:g,posts}=newCarrierGame();
+  for(const id of ['flint','gull'])assert.ok(g.fleetCommandAction('buy-craft',id).ok);
+  finishCraftOrders(g);const action=staffCarrier(g,posts);
+  assert.ok(action('craft-seat','RC-1','pilot',posts[2]).ok);
+  const deck=()=>commandRoom({watchRoom:{room:'flight',pos:{x:7,y:4},page:0}},g,String);
+  assert.match(deck(),/1 seat/);
+  assert.ok(companyRooms(g).roster.some(r=>r.person.name===posts[2]));
+  assert.ok(action('wing-launch','RC-1','screen','hollow-drift').ok);
+  assert.ok(!companyRooms(g).roster.some(r=>r.person.name===posts[2]));
+  assert.match(deck(),/2 seats/);
+});
+test('WARD11 paced admissions need a clear week, free housing and reserve stores',async()=>{
+  const civic=await import('../src/engine/CivicLife.js');
+  const c={...civic.civicDefaults(),arrivals:'paced',opened:1,health:95,habitat:90,population:9,shortages:[],stock:{food:14,water:14,medicine:8}};
+  const advance=(day,online=true,cap=20)=>civic.populationDay({day},{online},c,cap,()=>{});
+  advance(7,false);advance(8);assert.equal(c.population,9);assert.equal(c.reviews[0].causes.orbit,1);
+  advance(15,true,9);assert.equal(c.population,9);
+  c.stock.food=13;advance(22);assert.equal(c.population,9);
+  c.stock.food=14;advance(29);assert.equal(c.population,10);assert.equal(c.reviews[0].joined,1);
+  const loaded=civic.civicDefaults();civic.restoreCivic(loaded,c,29);
+  assert.deepEqual(loaded.reviews,c.reviews);assert.equal(loaded.arrivals,'paced');
+});
+
+
+test('WARD12 90-day accounts preserve the 28-day contract window, partial months, long gaps and old saves',async()=>{
+  const {recordOperations,historyView,loadOperations}=await import('../src/engine/OperatingAccounts.js');
+  const h={};
+  for(let d=1;d<=120;d++)recordOperations(h,d,{income:d<61?100:10,costs:20});
+  const history=historyView(h,120);
+  assert.deepEqual(history.periods.map(p=>p.net),[-300,-300,2400]);
+  assert.equal(history.net,1800);assert.equal(operatingView(h,120).net,-280);
+  assert.equal(Object.keys(h.operations.rows).length,28);assert.equal(Object.keys(h.operations.earlier).length,62);
+  const k={operations:loadOperations(h.operations,120)};assert.deepEqual(historyView(k,120),history);
+  delete h.operations.earlier;delete h.operations.historyFrom;
+  assert.equal(historyView({operations:loadOperations(h.operations,120)},120).days,28);
+  recordOperations(k,500,{costs:9});
+  assert.equal(historyView(k,500).net,-9);assert.deepEqual(k.operations.earlier,{});
+});
+test('WARD13 routine captain letters report a dated snapshot, even after a sale or change to the books',async()=>{
+  const {recordOperations,operatingView}=await import('../src/engine/OperatingAccounts.js');
+  const g=dispatchFixture();
+  const e=g.fleet[0],opening=operatingView(e.ship,g.day).net;
+  recordOperations(e.ship,g.day,{income:3500,costs:2000});sendBriefings(g);
+  const name=e.ship.captain.name;
+  e.ship.captain.name='Different captain';recordOperations(e.ship,g.day,{costs:42000});
+  assert.ok(!g.cabin.letters.some(m=>m.sender===name));assert.ok(g.dispatchAction('listen').ok);
+  const report=g.cabin.letters.find(m=>m.sender===name);
+  assert.ok(report);
+  assert.ok(report.message.includes((opening+1500).toLocaleString('en-US')+' GT over 1 day.'));
+  assert.ok(!report.message.includes(Math.abs(opening-40500).toLocaleString('en-US')+' GT'));
+});
+
+
+test('WARD14 a shortage call from a broker is private until delivery and cannot be negotiated early',()=>{
+  const g=newDemandGame();g.reputation=20;
+  assert.ok(g.dispatchAction('enable').ok);
+  delete g.demand.vesta.tender.directCallDay;
+  g.market.stations['vesta-ring'].parts.stock=20;
+  Demand.demandDay(g);
+  const tender=g.demand.vesta.tender;
+  assert.ok(tender.sentByRadio);
+  assert.equal(g.getDirectWorkView().length,0);
+  assert.equal(g.negotiateDirect('vesta',tender.opened,'listed').ok,false);
+  assert.doesNotMatch(g.company.eventLog[0],/called from Vesta/);
+  const h=roundTrip(g);
+  assert.equal(h.getDirectWorkView().length,0);assert.ok(h.dispatchAction('listen').ok);
+  assert.ok(h.getDirectWorkView()[0].callDay);
+  assert.match(h.cabin.letters[0].message,/called from Vesta/);
+  assert.equal(h.cabin.letters[0].kind,'Contract');
+  assert.ok(h.negotiateDirect('vesta',tender.opened,'listed').ok);
+});
+
+
+test('WARD15 a successful scouting job gives a signed optional local follow-up, without revealing the yield',async()=>{
+  const {fieldLead}=await import('../src/engine/Wardroom.js');
+  const g=newDerelictGame({tiered:true});
+  const c=g.contractBoard.contracts[0];
+  const job={...c,type:'Scouting',destination:g.ship.location};
+  g.finishContract(job,'SUCCESS',{actor:g.company.crew[1]});
+  assert.equal(g.cabin.survey.by,g.company.crew[1].name);
+  const h=roundTrip(g),snapshot=()=>JSON.stringify(h.toSave(),(k,v)=>k==='savedAt'?undefined:v);
+  const before=snapshot(),v=fieldLead(h);
+  assert.equal(v.active,true);
+  assert.match(v.text,/Yield unknown/);assert.equal(snapshot(),before);
+  h.day+=14;assert.equal(fieldLead(h).active,false);
+  h.finishContract(job,'FAILURE');assert.equal(fieldLead(h).active,false);
+});
+test('WARD16 the seven-day forecast counts booked arrivals, shows the cause of offline days and preserves the real stock',()=>{
+  const g=gridColony(),p=g.outposts.project;
+  p.colony.landing={eta:g.day+1,people:1};
+  const capacity=g.getOutpostView().active.target;
+  Object.assign(p.stores,capacity);
+  const before=JSON.stringify(p);
+  const f=forecastSurface(g,p,[],capacity);
+  assert.equal(f.week.length,7);assert.equal(f.week[0].population,p.colony.population+1);
+  assert.equal(JSON.stringify(p),before);
+  p.arrears=100;
+  const delayed=forecastSurface(g,p,[],capacity);
+  assert.equal(delayed.week[0].cause,'unpaid upkeep');assert.equal(delayed.week[0].population,p.colony.population);
+});
+test('WARD17 a formation preserves its starting supply count across saves and reports each hull at the end',()=>{
+  const {game}=newFormationBattleGame(),g=roundTrip(game);
+  const v=g.getCombatView(),brief=tacticalBrief(v,String);
+  assert.match(brief,/%|unavailable/);
+  assert.deepEqual(g.pendingCombat.launchStores,game.pendingCombat.launchStores);
+  let result;
+  for(let round=0;round<9&&g.pendingCombat;round++)result=g.combatRound('run');
+  assert.ok(result.over);assert.ok(result.changes.filter(t=>t.includes('% → ')).length>=2);
+});
+
+test('WARD18 a hail needs two radio legs, keeps the reply snapshot and survives a reload on each leg',()=>{
+  const g=dispatchFixture();const id='FS-1|watch';
+  assert.ok(g.cabinAction('hail',id).ok);
+  assert.equal(g.cabinAction('hail',id).ok,false);
+  assert.equal(g.cabinAction('hail','FS-1|bogus').ok,false);
+  const h=roundTrip(g);
+  h.fleet[0].ship.integrity=68;
+  assert.ok(h.dispatchAction('listen').ok);
+  assert.equal(h.comms.minute,12);
+  assert.ok(!h.cabin.letters.some(m=>m.message.includes('68% hull')));
+  const r=roundTrip(h);r.fleet[0].ship.integrity=99;
+  assert.ok(r.dispatchAction('listen').ok);
+  const m=r.cabin.letters[0];assert.match(m.message,/68% hull/);
+  assert.equal(m.vessel,'FS-1');assert.equal(m.sent,1452);assert.equal(m.received,1464);
+});
+test('WARD19 hails do not override navigation and a different captain rejects them',()=>{
+  const g=dispatchFixture();
+  assert.ok(g.cabinAction('hail','FS-1|books').ok);
+  assert.ok(g.cabinAction('hail','FS-1|crew').ok);
+  assert.ok(g.fleetCommandAction('radio-hold','FS-1','true').ok);
+  assert.equal(g.comms.packets.filter(p=>p.kind==='order'&&!p.cancelled).length,3);
+  g.fleet[0].ship.captain.personnelId+=50;
+  g.dispatchAction('listen');g.dispatchAction('listen');
+  assert.match(g.cabin.letters[0].message,/change of command/);
+  const h=dispatchFixture('new-canaan');assert.ok(h.cabinAction('hail','FS-1|crew').ok);
+  assert.match(h.cabin.letters[0].message,/injured/);
+  assert.ok(h.cabinAction('hail','FS-1|books').ok);assert.equal(h.cabin.letters[0].via,'Live link');
+});
+test('WARD20 the person leading a rough job can remember being supported or dismissed after reload',async()=>{
+  const {rememberJob}=await import('../src/engine/CrewJobMemory.js');
+  const g=newDerelictGame({seed:12,tiered:true}),m=companyRooms(g).roster[0],c=m.person;
+  rememberJob(g.day,[c],g.ship,{id:'CT-8',origin:'hollow-drift',destination:'arclight-yard',type:'Freight'},'FAILURE',{actor:c});
+  assert.match(talk(g,m,'recall').text,/leading the operation/);
+  for(const [choice,re] of [['backed',/stood behind/],['dismissed',/tried to tell/]]){
+    const h=roundTrip(g);
+    const before=h.company.cash;
+    assert.ok(h.reviewCrewJob('flagship',c.name,'CT-8',choice).ok);
+    assert.equal(h.company.cash<before,choice==='backed');
+    const j=roundTrip(h);assert.match(talk(j,companyRooms(j).roster[0],'recall').text,re);
+    assert.equal(j.reviewCrewJob('flagship',c.name,'CT-8',choice).ok,false);
+  }
+});
+test('WARD21 an engineer at the founding table still works in engineering aboard a large ship',()=>{
+  const g=dispatchFixture('new-canaan');
+  const c=g.company.crew.find(p=>!p.isFounder&&!p.isCaptain);assert.ok(c);
+  c.isPartner=true;c.post='engineer';
+  assert.equal(companyRooms(g).roster.find(p=>p.person===c).room,'engine');
+  c.post='navigator';
+  assert.equal(companyRooms(g).roster.find(p=>p.person===c).room,'bridge');
+  g.debtRecovery.holds['FS-1']={};
+  assert.ok(!companyRooms(g).roster.some(p=>p.key==='guest-FS-1'));
+});
+test('WARD22 the remote watch requests a debrief by radio and relief costs cash only on delivery',async()=>{
+  const {sendDebrief,safetyView}=await import('../src/engine/CrewSafety.js');
+  const {rememberJob}=await import('../src/engine/CrewJobMemory.js');
+  const g=dispatchFixture(),e=g.fleet[0],c=e.ship.captain;
+  rememberJob(g.day,e.crew,e.ship,{id:'CT-8',origin:'new-canaan',destination:'arclight-yard',type:'Freight'},'FAILURE',{actor:c});
+  sendDebrief(g,e);
+  assert.equal(safetyView(g,c,e),null);
+  assert.equal(g.reviewCrewJob(e.id,c.name,'CT-8','backed').ok,false);
+  const h=roundTrip(g),cash=h.company.cash;
+  h.dispatchAction('listen');
+  assert.match(h.cabin.letters[0].message,/debrief/);
+  assert.equal(h.cabin.letters[0].received,1452);
+  assert.ok(h.reviewCrewJob(e.id,c.name,'CT-8','backed').ok);
+  assert.equal(h.company.cash,cash);
+  const r=roundTrip(h);r.dispatchAction('listen');
+  assert.ok(r.company.cash<cash);assert.equal(r.comms.minute,24);
+  assert.equal(r.fleet[0].ship.captain.crewJobs[0].response,'backed');
+  r.dispatchAction('listen');assert.equal(r.comms.minute,36);
+  assert.match(r.cabin.letters[0].message,/acknowledged/);
+  const late=roundTrip(h);late.day+=5;Radio42.processMail(late);
+  assert.equal(late.company.cash,cash);assert.ok(!late.fleet[0].ship.captain.crewJobs[0].response);
+});
+test('WARD23 the founder compares real postings, lost repair time, sale values and crew without changing the save',async()=>{
+  const {foundingPlan,repairMargin}=await import('../src/engine/Wardroom.js');
+  const s=newDerelictGame({seed:3920,tiered:true,pacing:'long',friend:{name:'Ari North',origin:'sister',specialty:'engineer'}});
+  const snapshot=()=>{const save=structuredClone(s.toSave());delete save.savedAt;return save;};
+  const before=snapshot(),p=foundingPlan(s);
+  assert.ok(p.gap>0&&p.hand&&p.disposals.length===2);
+  assert.equal(p.disposals[0].after-p.q.cash,p.disposals[0].value);
+  assert.ok(s.findPostedContract(p.short.j.id));
+  assert.equal(p.short.away,p.short.trip.back+p.short.cost.days);
+  assert.equal(repairMargin(s,p.short.away),s.derelictDaysLeft-p.q.days-p.short.away);
+  assert.equal(repairMargin(s,s.derelictDaysLeft-p.q.days),0);
+  assert.deepEqual(snapshot(),before);
+  s.ship.location='arclight-yard';assert.equal(foundingPlan(s),null);
+});
+test('WARD24 a burst of routine mail cannot bury a live urgent request, while expired ones age out',()=>{
+  const s=dispatchFixture('new-canaan');
+  Radio42.note(s,'Time critical',undefined,'By hand',{sender:'Pilot',kind:'Crew',urgent:true,expires:2});
+  for(let i=0;i<90;i++)Radio42.note(s,'Routine '+i);
+  assert.equal(s.cabin.letters.length,80);
+  assert.ok(s.cabin.letters.some(m=>m.message==='Time critical'));
+  const h=roundTrip(s);h.day=3;Radio42.note(h,'New notice');
+  assert.ok(!h.cabin.letters.some(m=>m.message==='Time critical'));
+});
+test('WARD25 a captain has to send an offer before the owner sees it, while the dispatch desk can act locally',async()=>{
+  const {reportApprovals,shipJobOffers}=await import('../src/engine/Fleet.js');
+  const {g,entry,contract}=trainingAssignmentGame();
+  contract.id='CT-8724'; // Match the IDs accepted by the saved offers validator.
+  g.dispatchAction('enable');
+  g.ship.location='arclight-yard';
+  assert.equal(g.getShipJobOffers(entry.id).length,1);
+  reportApprovals(g,entry,[contract]);
+  assert.equal(g.getShipJobOffers(entry.id).length,0);
+  assert.equal(shipJobOffers(g,entry,true).length,1);
+  assert.equal(g.fleetCommandAction('ship-job',entry.id,contract.id).ok,false);
+  const h=roundTrip(g);assert.equal(h.getShipJobOffers(entry.id).length,0);
+  assert.ok(h.dispatchAction('listen').ok);
+  assert.equal(h.cabin.letters[0].kind,'Contract');assert.ok(h.cabin.letters[0].urgent);
+  assert.equal(h.getShipJobOffers(entry.id).length,1);
+  const {payout}=h.getShipJobOffers(entry.id)[0];
+  assert.ok(h.cabin.letters[0].message.includes(payout.toLocaleString('en-US')+' GT gross'));
+  assert.ok(h.fleetCommandAction('ship-job',entry.id,contract.id).ok);
+  assert.ok(!h.fleet[0].ship.travelPlan);
+  const late=roundTrip(h);late.day+=7;Radio42.processMail(late);
+  assert.ok(!late.fleet[0].ship.travelPlan);
+  h.dispatchAction('listen');assert.ok(h.fleet[0].ship.travelPlan);
+});
+test('WARD26 an archived signature retains the sender’s face after a change of command and survives reload',()=>{
+  const g=dispatchFixture(),e=g.fleet[0],c=e.ship.captain;
+  c.appearance={version:1,seed:763,species:'human',palette:29};
+  sendBriefings(g);
+  const before=roundTrip(g);assert.equal(before.cabin.letters.some(m=>m.face?.appearance.seed===763),false);
+  before.fleet[0].ship.captain.appearance.seed=764;
+  assert.ok(before.dispatchAction('listen').ok);
+  const h=roundTrip(before),m=h.cabin.letters.find(m=>m.sender===c.name);
+  assert.ok(m);assert.equal(m.face.appearance.seed,763);assert.equal(m.face.appearance.palette,29);
+  assert.equal(m.face.crewJobs,undefined);assert.equal(m.face.wage,undefined);
+  const terminal=commandRoom({watchRoom:{room:'quarters',pos:{x:7,y:3},filter:'All',opened:m.id,limit:6,page:0}},h,String);
+  assert.match(terminal,/data-portrait="human-763"/);assert.doesNotMatch(terminal,/human-764/);
+});
+test('WARD27 a governor’s warning cannot surface at remote HQ until the letter arrives',()=>{
+  const g=gridColony(),p=g.outposts.project;
+  appoint(g,'hire:governor:0');g.dispatchAction('enable');
+  g.ship.location='slag-hook';g.ship.travelPlan=null;
+  p.stores.food=0;p.station.staff=0;
+  sendBriefings(g);
+  const decision=s=>headquartersView(s).decisions.find(row=>row.anchor==='residents-'+p.port);
+  assert.ok(!decision(g));
+  assert.ok(!headquartersView(g).decisions.some(row=>row.anchor==='hq-colony-'+p.port));
+  const h=roundTrip(g);
+  assert.ok(!decision(h));
+  h.outposts.project.stores.food=20;
+  for(let i=0;i<21&&!decision(h);i++){h.day++;Radio42.processMail(h)}
+  assert.match(decision(h)?.consequence??'',/orbital shift needs food/);
+  const letter=h.cabin.letters.find(m=>m.kind==='Colony');assert.ok(letter.face&&letter.received>letter.sent);
+  assert.match(letter.message,/Protect reserves/);
+  assert.ok(h.outposts.project.stores.food===20);
+});
+test('WARD28 a correspondence thread follows a crewmate through a rename and excludes mail still in transit',async()=>{
+  const {signature}=await import('../src/data/wardroom.js');
+  const g=newDerelictGame({seed:12,tiered:true}),m=companyRooms(g).roster[0];
+  assert.ok(g.cabinAction('listen',m.key).ok);
+  const person=m.person,prior=person.name;
+  Radio42.note(g,'Second note',undefined,'By hand',{kind:'Crew',sender:'Other name',...signature(person)});
+  const h=roundTrip(g);
+  const key='crew-'+person.personnelId;
+  const box=commandRoom({watchRoom:{room:'quarters',pos:{x:7,y:3},sender:key,filter:'All',limit:6,page:0}},h,String);
+  assert.ok(box.includes(prior));
+  assert.match(box,/2 received/);assert.match(box,/Meet /);
+  assert.equal((box.match(/data-action="room-letter"/g)??[]).length,2);
+});
+test('WARD29 a captain’s personal reply uses memories and health on receipt without a remote morale bonus',()=>{
+  const s=dispatchFixture(),c=s.fleet[0].ship.captain;
+  assert.ok(s.cabinAction('hail','FS-1|personal').ok);
+  assert.ok(c.personnelId);
+  s.cabin.visits[c.personnelId]={day:s.day,answer:'listen'};
+  c.injuredDays=4;
+  const before=c.morale;
+  assert.ok(s.dispatchAction('listen').ok);
+  assert.equal(s.comms.minute,12);
+  assert.ok(!s.cabin.letters.some(m=>m.message.includes('4 days to recover')));
+  assert.equal(c.morale,before);
+  const g=roundTrip(s);g.fleet[0].ship.captain.injuredDays=0;
+  assert.ok(g.dispatchAction('listen').ok);
+  const reply=g.cabin.letters[0];
+  assert.equal(reply.kind,'Crew');
+  assert.match(reply.message,/made time for me.*4 days to recover/);
+  assert.equal(reply.received-reply.sent,12);
+  assert.equal(reply.face.personnelId,c.personnelId);
+  assert.equal(g.cabin.conversations,0);
+});
+test('WARD30 station referrals use the person on duty, including the substitute after a recruit leaves',()=>{
+  const g=newDerelictGame({seed:12,tiered:true,friend:{name:'Mae',origin:'sister',specialty:'engineer'}});
+  const m=companyRooms(g).roster[0];
+  const screen=()=>commandRoom({watchRoom:{room:'bridge',pos:{x:7,y:4},topic:'lead',key:m.key,page:0}},g,String);
+  assert.match(screen(),/Meet Lenn Caro/);
+  g.ship.location='arclight-yard';g.ship.integrity=50;
+  assert.match(screen(),/Meet Ruth Anik/);
+  g.ship.travelPlan={to:'new-canaan'};
+  assert.doesNotMatch(screen(),/room-referral/);
+});
+test('WARD31 a governor plans for the loaded journey before orbital food runs out and counts a booked delivery once',async()=>{
+  const {supplyWatch}=await import('../src/engine/ColonyWatch.js');
+  const {reliefDays}=await import('../src/engine/FrontierTenders.js');
+  const {shipRoute}=await import('../src/engine/FrontierOutpost.js');
+  const g=gridColony(),p=g.outposts.project,path=shipRoute(p.port);
+  const before=reliefDays(p,path);
+  assert.equal(before,6);
+  appoint(g,'hire:governor:1','supplies:15000');
+  const horizon=reliefDays(p,path);
+  assert.ok(horizon>=10&&horizon<=21);
+  assert.equal(g.getOutpostView().active.supplyDays,horizon);
+  p.stores.food=18;p.colony.stock.food=45;
+  const shortage=(days,incoming)=>supplyWatch(p,k=>k==='food'?incoming:0,days).find(x=>x.good==='food').units;
+  const gap=shortage(horizon,0);
+  assert.ok(gap>shortage(before,0));
+  assert.equal(shortage(horizon,gap),0);
+  assert.equal(roundTrip(g).getOutpostView().active.supplyDays,horizon);
+});
+test('WARD32 named expenses reconcile across both windows, while an older or malformed row stays unitemized',async()=>{
+  const {recordOperations,loadOperations,expenseView,majorCost,historyView}=await import('../src/engine/OperatingAccounts.js');
+  let hull={};
+  for(let day=1;day<=101;day++){
+    recordOperations(hull,day,{costs:90,category:'payroll'});
+    recordOperations(hull,day,{costs:70,charges:{fuel:40,repair:10,fees:20}});
+  }
+  hull.operations.rows[101].charges={fuel:280,malformed:23};
+  hull.operations=loadOperations(hull.operations,101);
+  const all=expenseView(hull,101,90),month=expenseView(hull,101);
+  assert.equal(all.reduce((n,x)=>n+x.value,0),historyView(hull,101).costs);
+  assert.equal(month.reduce((n,x)=>n+x.value,0),operatingView(hull,101).costs);
+  assert.equal(all.find(x=>x.key==='unknown').value,160);
+  assert.equal(all.find(x=>x.key==='fees').value,89*20);
+  assert.equal(majorCost(hull,101).value,27*90);
+  assert.equal(expenseView(hull,202,90).length,0);
+});
+test('WARD33 the captain explains the largest expense on the day they write, never the current balance',async()=>{
+  const {recordOperations}=await import('../src/engine/OperatingAccounts.js');
+  const g=dispatchFixture(),ship=g.fleet[0].ship;
+  recordOperations(ship,g.day,{costs:8000,category:'repair'});
+  assert.ok(g.cabinAction('hail','FS-1|books').ok);
+  assert.ok(g.dispatchAction('listen').ok);
+  recordOperations(ship,g.day,{costs:9999,category:'fuel'});
+  const h=roundTrip(g);
+  assert.ok(h.dispatchAction('listen').ok);
+  assert.match(h.cabin.letters[0].message,/Repairs at 8,000 GT/);
+  assert.doesNotMatch(h.cabin.letters[0].message,/9,999 GT/);
+});
+test('WARD34 an owner can see the reply window without inspecting or advancing a packet',()=>{
+  const g=dispatchFixture(),e=g.fleet[0];
+  g.comms.minute=12;
+  assert.match(Radio42.replyForecast(g,e.ship,1),/00:24/);
+  e.ship.location='slag-hook';
+  assert.match(Radio42.replyForecast(g,e.ship,1),/too late|No postal route/);
+  e.ship.compartments.bridge=12;
+  assert.match(Radio42.replyForecast(g,e.ship,2),/offline/);
+  assert.equal(g.comms.minute,12);
+  assert.equal(g.comms.packets.length,0);
+});
+test('WARD35 the delivered debrief links to its watch and the terminal steps an outgoing reply',async()=>{
+  const {sendDebrief}=await import('../src/engine/CrewSafety.js');
+  const {rememberJob}=await import('../src/engine/CrewJobMemory.js');
+  const g=dispatchFixture(),e=g.fleet[0],c=e.ship.captain;
+  rememberJob(g.day,e.crew,e.ship,{id:'CT-8',origin:'new-canaan',destination:'arclight-yard',type:'Freight'},'FAILURE',{actor:c});
+  sendDebrief(g,e);
+  const terminal=()=>commandRoom({watchRoom:{room:'quarters',pos:{x:7,y:3},filter:'All',opened:g.cabin.letters[0]?.id,limit:6,page:0}},g,String);
+  assert.doesNotMatch(terminal(),/Answer the crew/);
+  g.dispatchAction('listen');
+  assert.match(terminal(),/hq-crew-FS-1/);
+  assert.ok(g.reviewCrewJob(e.id,c.name,'CT-8','heard').ok);
+  assert.match(terminal(),/Receive next signal/);
+});
+test('WARD36 family news is personal to the speaker and a delivered reply keeps its original date and scholarship status',async()=>{
+  const g=dispatchFixture(),e=g.fleet[0],c=e.ship.captain;
+  const {identifyCrew}=await import('../src/engine/CrewRelations.js');
+  const {homeLetter}=await import('../src/engine/PersonalLetter.js');
+  const {DAYS_PER_YEAR}=await import('../src/engine/Campaign.js');
+  const parent=identifyCrew(g,c);
+  g.day=1+13*DAYS_PER_YEAR;
+  const k={name:'Kit North',parent,born:1,home:'arclight-yard',grant:false};
+  g.legacy.children.push(k);
+  assert.match(homeLetter(g,c),/Kit North is 13/);
+  assert.doesNotMatch(homeLetter(g,g.founder),/Kit North/);
+  assert.ok(g.cabinAction('hail',e.id+'|home').ok);
+  assert.ok(g.dispatchAction('listen').ok);
+  assert.doesNotMatch(g.cabin.letters[0]?.message??'',/Kit North/);
+  k.grant=true;
+  assert.match(homeLetter(g,c),/got the scholarship/);
+  assert.ok(g.dispatchAction('listen').ok);
+  assert.match(g.cabin.letters[0].message,/Kit North is 13.*sponsor/);
+  k.born=1;g.day+=5*DAYS_PER_YEAR;
+  assert.match(homeLetter(g,c),/grew up.*scholarship helped/);
+});
+test('WARD37 first berth is optional, follows the same employee through a reload and requires an actual free ship',()=>{
+  const s=requestGame(true),c=s.company.crew[1],e=s.fleet[0],port=s.ship.location;
+  c.life.home=port;
+  Requests.requestsDay(s);
+  const item=Requests.queue(s).find(row=>row.c===c&&row.q.kind==='leave');
+  assert.ok(item);
+  assert.ok(s.answerRequest(item.key,'first-berth').ok);
+  const h=roundTrip(s),l=h.shoreLeave[0];
+  assert.equal(l.firstBerth,true);
+  assert.ok(headquartersView(h).decisions.some(d=>d.anchor==='crew-requests'));
+  const ship=h.fleet[0].ship;
+  ship.location=port;h.ship.location=port==='new-canaan'?'arclight-yard':'new-canaan';
+  const max=ship.maxCrew;
+  ship.maxCrew=h.fleet[0].crew.length;
+  h.day=l.start+7;Requests.requestsDay(h);
+  assert.equal(h.shoreLeave.length,1);
+  ship.maxCrew=max;
+  assert.ok(max>h.fleet[0].crew.length);
+  h.day++;Requests.requestsDay(h);
+  assert.equal(h.shoreLeave.length,0);
+  assert.ok(h.fleet[0].crew.some(p=>p.personnelId===c.personnelId));
+  assert.equal(h.collectCrew(c.personnelId,e.id).ok,false);
+});
+test('WARD38 pickup notices travel from the port and a standard leave never assigns another ship by itself',()=>{
+  const s=requestGame(true),c=s.company.crew[1],port=s.ship.location;
+  c.life.home=port;
+  s.dispatchAction('enable');
+  Requests.requestsDay(s);
+  const item=Requests.queue(s).find(row=>row.c===c&&row.q.kind==='leave');
+  assert.ok(s.answerRequest(item.key,'grant').ok);
+  s.ship.location=port==='new-canaan'?'arclight-yard':'new-canaan';
+  s.fleet[0].ship.location=port;
+  s.day+=7;Requests.requestsDay(s);
+  assert.equal(s.shoreLeave.length,1);
+  assert.ok(!s.cabin.letters.some(x=>x.message.includes('ready for pickup')));
+  const g=roundTrip(s);
+  assert.ok(g.dispatchAction('listen').ok);
+  assert.ok(g.cabin.letters.some(x=>x.sender===c.name&&x.message.includes('ready for pickup')));
+  assert.ok(g.collectCrew(c.personnelId,g.fleet[0].id).ok);
+});
+test('WARD39 an arrival collects a waiting employee before a same-day departure, with one paid watch and no duplicate hand',()=>{
+  const g=requestGame(),c=g.company.crew[1];
+  Requests.requestsDay(g);
+  assert.ok(g.answerRequest(Requests.queue(g)[0].key,'grant').ok);
+  const port=g.ship.location;
+  g.ship.location=port==='new-canaan'?'arclight-yard':'new-canaan';
+  g.ship.fuel=g.getFuelCapacity();
+  // Leave ends on the first morning of the voyage home.
+  g.day+=6;
+  assert.ok(g.travel(port).ok);
+  const pay=g.getCashProjection(1).rows[0].wages;
+  for(let i=0;i<8&&g.ship.travelPlan;i++)play(g,1);
+  assert.equal(g.ship.location,port);
+  assert.equal(g.shoreLeave.length,0);
+  assert.equal(g.company.crew.filter(p=>p.personnelId===c.personnelId).length,1);
+  assert.equal(g.dailyWages,pay);
+  Requests.collectOnArrival(g);
+  assert.equal(g.company.crew.length,4);
+});
+test('WARD40 a hiring forecast never quotes a remote job before the captain’s letter arrives',async()=>{
+  const {reportApprovals}=await import('../src/engine/Fleet.js');
+  const {g,entry,contract}=trainingAssignmentGame();
+  g.dispatchAction('enable');
+  g.ship.location='arclight-yard';
+  const recruit=newTestGame({seed:1111}).company.availableCrew[0];
+  contract.requiredCrewMinimum=entry.crew.length+1;
+  const forecast=()=>hireImpact(g,recruit,entry).jobs;
+  assert.equal(forecast().length,1,'a new hand would open this job');
+  reportApprovals(g,entry,[contract]);
+  assert.deepEqual(forecast(),[],'withhold the destination and odds');
+  assert.ok(g.dispatchAction('listen').ok);
+  assert.equal(forecast().length,1);
+  g.day=contract.expiryDay+1;
+  assert.deepEqual(forecast(),[]);
+});
+
+test('WARD41 delegated recruitment keeps named contacts and current applicants out of the random pool',()=>{
+  const {g,e}=fleetGame();
+  assert.ok(g.setFleetOrder(e.id,'hold',true).ok);
+  assert.ok(g.setFleetOrder(e.id,'staffing','full').ok);
+  const count=e.crew.length,draw=g.crewGenerator.generateCandidate.bind(g.crewGenerator);
+  const reserved=['Juno Okafor',g.company.availableCrew[0].name];
+  let index=0;
+  g.crewGenerator.generateCandidate=(...args)=>{
+    const c=draw(...args);
+    if(index<reserved.length)c.name=reserved[index++];
+    return c;
+  };
+  play(g,1);
+  assert.equal(index,2);
+  assert.ok(e.crew.length>count);
+  assert.ok(e.crew.every(c=>!reserved.includes(c.name)));
+});
+
+test('WARD42 a stolen settlement freighter releases the standing order and refunds the named buyer once',async()=>{
+  const {cancelLostHaul}=await import('../src/engine/ShipmentLoss.js');
+  const g=newFleetCommandGame({shipCount:2,seed:1235});
+  const [e]=g.fleet, b=g.powers, buyer=b.accounts.breakwater;
+  g.day=75;
+  e.ship.location='hollow-drift';
+  e.ship.captain.resigning=true;
+  e.ship.captain.captainRecord.trust=10;
+  e.crew.forEach(c=>Object.assign(c,{morale:20,loyalty:20}));
+  b.concession={preferred:e.id};
+  b.haul={shipId:e.id,phase:'return',price:2916,cases:24,buyer:'breakwater'};
+  const cash=buyer.cash, spent=buyer.spending, company=g.company.cash;
+  const amount=b.haul.price*b.haul.cases;
+  buyer.cash-=amount;buyer.spending+=amount;
+  g.rng.int=()=>1;g.rng.pick=ports=>ports[0];
+  assert.ok(maybeStealShip(g,e));
+  assert.equal(g.getFleetShip(e.id),null);
+  assert.equal(b.haul,null);
+  assert.equal(b.concession.preferred,null);
+  cancelLostHaul(g,e.id);
+  assert.equal(buyer.cash,cash);assert.equal(buyer.spending,spent);
+  assert.equal(g.company.cash,company);
+});
+
+test('WARD43 a slow signed letter survives the scheduled journey, without renewing a lapsed request',async()=>{
+  const {priorityLetter}=await import('../src/data/wardroom.js');
+  const g=dispatchFixture();
+  const p=Radio42.report(g,'scaffold-market','We needed help last week.',null,false,
+    {sender:'Harbour office',kind:'Company',source:'scaffold-market',urgent:true,expires:g.day+4});
+  assert.ok(p.until-p.sent>21*1440);
+  const h=roundTrip(g);
+  assert.equal(h.comms.packets[0].until,p.until);
+  const received=()=>h.cabin.letters.find(l=>l.sender==='Harbour office');
+  for(let i=0;i<90&&!received();i++){
+    h.day++;h.comms.minute=0;
+    Radio42.processMail(h);
+    for(let n=0;n<6&&h.comms.packets.some(p=>p.mode==='radio'&&p.due<(h.day+1)*1440);n++)
+      assert.ok(h.dispatchAction('listen').ok);
+    if(i<20)assert.equal(received(),undefined);
+    if(h.comms.packets.length)assert.equal(h.comms.packets[0].until,p.until);
+  }
+  const letter=received();
+  assert.ok(letter&&letter.received>=p.sent+21*1440&&letter.received<p.until);
+  assert.equal(letter.expires,g.day+4);
+  assert.equal(priorityLetter(letter,h.day),false);
+});
+
+test('WARD44 forwarding cannot prolong orders or accept an unbounded lifetime from a save',()=>{
+  const g=dispatchFixture('scaffold-market');
+  assert.ok(g.setFleetOrder(g.fleet[0].id,'hold','false').ok);
+  const order=g.comms.packets[0];
+  assert.equal(order.until-order.sent,21*1440);
+  const p=Radio42.report(g,'scaffold-market','Report',null,false,{sender:'Ops',kind:'Fleet'});
+  const raw=g.toSave();
+  raw.comms.packets.find(x=>x.id===p.id).until=p.sent+91*1440;
+  raw.comms.packets.find(x=>x.id===order.id).until=order.sent+22*1440;
+  assert.deepEqual(GameSession.fromSave(raw).comms.packets,[]);
+});
+
+test('WARD45 mail shows actual travel time and distinguishes missed replies from late delivery',async()=>{
+  const {deliveryTiming}=await import('../src/data/wardroom.js');
+  const letter={sent:315*1440,received:340*1440,expires:319};
+  assert.equal(deliveryTiming(letter,341),'25 days in transit · Window closed before delivery');
+  letter.received=316*1440+63;
+  assert.equal(deliveryTiming(letter,320),'1 day 1h 3m in transit · Window closed');
+  assert.equal(deliveryTiming(letter,319),'1 day 1h 3m in transit · Until day 319');
+  assert.equal(deliveryTiming({sent:1440,received:1452},3),'');
+});
+
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });
 
 test('PH1 the lender needs a registered sighting, collectible collateral, and a finite budget', () => {
@@ -25364,11 +26032,11 @@ if (!selectedTests.length) throw Error('No matching test suites.');
 let failed = 0;
 for (const { name, fn } of selectedTests) {
   try {
-    fn();
+    await fn();
     console.log(`  ✓ ${name}`);
   } catch (error) {
     failed += 1;
-    console.log(`  ✗ ${name}\n      ${(error.stack ?? error.message).split('\n').slice(0, 4).join('\n      ')}`);
+    console.log(`  ✗ ${name}\n      ${(error.stack ?? error.message).split('\n').slice(0, 8).map(line=>line.slice(0,350)).join('\n      ')}`);
   }
 }
 console.log(`\n${selectedTests.length - failed}/${selectedTests.length} passed`);
