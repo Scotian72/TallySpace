@@ -340,7 +340,9 @@ The bot's output line shows:
 - **v3.6.29:** give a remote fleet a sector patrol and set whether its captain asks for clearance or answers eligible combat calls on their own. Patrols resume after the diversion and keep a count of completed passages.
 - **v3.6.28:** send a ship or fleet to a remote combat call while the flagship keeps its own course. Each response leaves an ETA, actual arrival day and battle participation in the formation report.
 
-**Current build, v3.7.74.** [Independent teams](docs/DEEP-SURVEYS.md). Use `node tools/run-tests.mjs --suites=DSUR,ORBS,ORBT` and `node tools/test-exploration.mjs 40`. Save v3 has optional exploration records. `BOT_DEEP=1` selects a staffed Pathfinder in the classic bot fixture.
+**Current build, v3.7.75.** [Settlement ecology](docs/SETTLEMENT-ECOLOGY.md). Run `node tools/run-tests.mjs --suites=FLOR,DSUR`. Optional colony.ecology is restored after roads and districts. Botanical trips use the existing scout ledger and defer crew departure until a proper berth.
+
+**v3.7.74.** [Independent teams](docs/DEEP-SURVEYS.md). Use `node tools/run-tests.mjs --suites=DSUR,ORBS,ORBT` and `node tools/test-exploration.mjs 40`. Save v3 has optional exploration records. `BOT_DEEP=1` selects a staffed Pathfinder in the classic bot fixture.
 
 **v3.7.73.** [Body surveys](docs/BODY-SURVEYS.md). Run `node tools/run-tests.mjs --suites=ORBS,ORBT` or set `BOT_BODIES=1` for exploratory bot runs. Save v3 includes optional bodySurveys. New physical sites must be linked to the existing charter registry.
 

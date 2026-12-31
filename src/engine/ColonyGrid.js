@@ -12,7 +12,7 @@ const lines = {
 };
 export const layers = Object.keys(lines);
 const ids = plots.map(p => p.id);
-const peers = Object.fromEntries(ids.map((id,i) => [id, [i-4,i%4 ? i-1 : -1,i%4<3 ? i+1 : -1,i+4].map(j => ids[j]).filter(Boolean)]));
+export const peers = Object.fromEntries(ids.map((id,i) => [id, [i-4,i%4 ? i-1 : -1,i%4<3 ? i+1 : -1,i+4].map(j => ids[j]).filter(Boolean)]));
 const draw = { housing:1, farm:1, growbeds:2, cistern:1, yeast:2, water:2, recycler:1, clinic:2, infirmary:3, mine:4, workshop:3, foundry:5, solar:0, scrubber:2, smelter:5, toolshop:3 };
 const terrain = Object.fromEntries(plots.map(p => [p.id,p.terrain]));
 export const generation = id => terrain[id] === 'sun' ? 10 : 6;
@@ -139,6 +139,7 @@ export function order(s,c,value,note,pay) {
     c.stock.metals-=q.metals;
     c.stock.parts-=q.parts;
     for (const k of q.keys) c.grid.tiles[id][k]=s.day+1;
+    if(c.ecology&&q.keys.includes('road'))delete c.ecology.plants[id];
   }
   const text=q.label+' at '+id+(q.remove?' removed.':' due on day '+(s.day+1)+'.');
   note(text);

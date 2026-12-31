@@ -3,7 +3,8 @@
 import { systemById, laneDays } from '../data/systems.js';
 import { UNCHARTED_BY_REGION } from '../data/uncharted.js';
 import { hashString } from './Appearance.js';
-import { bodies, leadFor } from './BodySurveys.js';
+import { findings } from './Ecology.js';
+import { bodies, leadFor, groundAt } from './BodySurveys.js';
 import { chartKnown } from './Contacts.js';
 import { travelDelay, laneOpen } from './Reach.js';
 import { canSpendOnWork } from './CashPlan.js';
@@ -22,10 +23,12 @@ export const mission=(s,id)=>s.exploration?.runs.find(r=>r.id===id);
 export const underway=(s,port,body)=>s.exploration.runs.find(r=>r.port===port&&r.body===body);
 export const surveyFund=(s,r)=>regionalCash(s,systemById[r.home].region);
 const valid=(s,id)=>Object.hasOwn(systemById,id)&&chartKnown(s,systemById[id].region);
-const fits=(s,r)=>r&&valid(s,r.port)&&valid(s,r.home)&&bodies.includes(r.body)&&!systemById[r.home].wild;
+const target=(port,body)=>bodies.includes(body)||(body==='flora'&&!!groundAt(port));
+const botanical=(s,port,skill)=>({kind:'flora',title:'Plant survey · '+findings(s,port,skill).length+' species',value:0,status:'catalogued',paid:0,skill});
+const fits=(s,r)=>r&&valid(s,r.port)&&valid(s,r.home)&&target(r.port,r.body)&&!systemById[r.home].wild;
 const place=r=>systemById[r.port].name+' · '+r.body;
-const localDays={planet:3,moon:2,belt:2};
-const fieldBurn={planet:5,moon:3,belt:4};
+const localDays={flora:3,planet:3,moon:2,belt:2};
+const fieldBurn={flora:3,planet:5,moon:3,belt:4};
 
 function route(home,port){
   if(home===port)return [home];
@@ -65,7 +68,7 @@ function available(s,e){
     ||e.orders.dispatch&&!e.orders.dispatch.arrived||e.holdUntil>s.day?'Finish current orders first.':null);
 }
 export function quote(s,e,port,body,stay=false){
-  if(!e||!bodies.includes(body)||!valid(s,port))return {blocker:'Choose a charted target and a company ship.'};
+  if(!e||!target(port,body)||!valid(s,port))return {blocker:'Choose a charted target and a company ship.'};
   const home=e.ship.location,p=systemById[port],key=port+'|'+body;
   if(s.exploration.reports[key]||underway(s,port,body))return {blocker:'This search is already booked or completed.'};
   const blocked=available(s,e);
@@ -135,7 +138,7 @@ function pay(s,r,e){
   return true;
 }
 export function action(s,op,port,body,id){
-  if(!valid(s,port)||!bodies.includes(body)||s.isFleetView)return s.say('Choose a known body.',false);
+  if(!valid(s,port)||!target(port,body)||s.isFleetView)return s.say('Choose a known body.',false);
   const key=port+'|'+body,book=s.exploration,r=book.reports[key],run=underway(s,port,body);
   if(op==='start'||op==='stay'){
     const stay=op==='stay';
@@ -198,6 +201,11 @@ function finish(s,r,e,reason){
   if(observer){
     practice(observer,'research',8);
     s.fleetView(e).grantXp(observer,14,'navigation','Deep survey · '+place(r));
+  }
+  if(r.body==='flora'){
+    const report=book.reports[key]={...common,...botanical(s,r.port,r.skill)};
+    Fleet.report(s,e,place(r)+' · '+report.title+' identified by '+r.lead+' · cost '+gt(costs(report)+adjustment)+'.');
+    return;
   }
   const sample=discovery(s,r);
   const record=book.reports[key]={...common,...sample,status:sample.value?'held':'empty'};
@@ -288,7 +296,13 @@ export function restore(s,raw){
   if(!raw)return book;
   for(const [key,r] of Object.entries(raw.reports??{})){
     const row=history(s,r);
-    if(!row||key!==keyOf(row)||!Object.hasOwn(finds,r.kind))continue;
+    if(!row||key!==keyOf(row))continue;
+    if(r.body==='flora'){
+      if(r.kind==='flora'&&r.status==='catalogued'&&whole(r.skill,100))
+        book.reports[key]={...row,...botanical(s,r.port,r.skill)};
+      continue;
+    }
+    if(!Object.hasOwn(finds,r.kind))continue;
     const sample=discovery(s,{...row,odds:r.kind==='empty'?0:100});
     if(sample.kind!==r.kind||!['empty','sold','held','studied'].includes(r.status)||
       (r.status==='empty')!==!sample.value)continue;

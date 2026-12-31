@@ -86,7 +86,9 @@ function checkOdds(s, entry, check) {
 const contextFits = (call, docked) => call.context === 'any' || call.context === (docked ? 'docked' : 'transit');
 const payFits = (s, entry, call) => !call.paidCaptainOnly
   || (entry.ship.captain && s.crewDailyPay(entry.ship.captain, entry) > 0);
-const atFrontierWithoutPort = (s, entry) => (s.getOutpostAssignment(entry.id) || s.getFrontierFreightAssignment(entry.id))
+// A field camp has no berth where a dismissed crew member can sign off.
+const atFrontierWithoutPort = (s, entry) => (s.getOutpostAssignment(entry.id) || s.getFrontierFreightAssignment(entry.id)
+  || s.exploration?.runs.some(r=>r.id===entry.id&&systemById[r.port].wild))
   && (entry.ship.travelPlan || systemById[entry.ship.location].wild);
 
 // Called once a day per fleet ship. Due follow-ups come first; otherwise a

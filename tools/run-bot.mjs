@@ -244,6 +244,7 @@ for (const ship of carrier || carrierCommand ? [{ id: 'mothlight', name: 'Mothli
     if(r.security.copies||process.env.BOT_SECURITY==='1')console.log('  Security',JSON.stringify(r.security));
     if(r.mail.delivered||process.env.BOT_MAIL==='1')console.log('  Mail',JSON.stringify(r.mail));
     if(r.ownership.share!==100||r.ownership.handovers||r.ownership.divisions)console.log('  Ownership',JSON.stringify(r.ownership));
+    if(r.flora)console.log('  Flora',JSON.stringify(r.flora));
     if(r.deep.searches)console.log('  Deep surveys',JSON.stringify(r.deep));
     if(r.bodySurveys)console.log('  Orbital surveys',r.bodySurveys,'· samples recovered',r.bodySamples);
     if(r.forge.breakawayShips||r.forge.shipsBought)console.log('  Breakaway hulls · active',r.forge.breakawayShips,'purchased',r.forge.shipsBought,'sold',r.forge.shipsSold,'return fees',r.forge.returnFees,'exclusive wins',r.forge.exclusives);

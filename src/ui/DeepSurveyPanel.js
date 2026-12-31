@@ -1,3 +1,6 @@
+import { groundAt } from '../engine/BodySurveys.js';
+import { findings,habitat } from '../engine/Ecology.js';
+import { siteReport } from './FloraPanel.js';
 import { systemById } from '../data/systems.js';
 import { formatTallies as gt } from '../currency.js';
 import { quote,underway,canRelease,costs,signal,surveyFund } from '../engine/DeepSurveys.js';
@@ -56,11 +59,20 @@ function result(s,r,esc){
       '<div class="orbit-links">'+button(r,'sell','Sell rights · '+gt(r.value),fund<r.value)+
       (study?button(r,'study',keep):'')+'</div>'+(study?'<small>Keeping this find gives up the sale.</small>':''):'')+'</article>';
 }
+export function plantOrders(s,p,body,esc){
+  const site=groundAt(p.id);
+  if(!site||(body!=='planet'&&body!==site))return '';
+  const run=underway(s,p.id,'flora'),report=s.exploration.reports[p.id+'|flora'];
+  if(report)return siteReport(s,p.id,report,esc);
+  if(run)return active(s,run,esc);
+  return teamOrders(s,p,'flora',esc);
+}
 export function teamOrders(s,p,body,esc){
+  const botany=body==='flora';
   const book=s.exploration,r=book.reports[p.id+'|'+body],run=underway(s,p.id,body);
   if(r)return result(s,r,esc);
   if(run)return active(s,run,esc);
-  const trace=signal(s,p.id,body);
+  const trace=!botany&&signal(s,p.id,body);
   const rows=s.fleet.map(e=>{
     const q=quote(s,e,p.id,body);
     const target={port:p.id,body,id:e.id};
@@ -68,16 +80,19 @@ export function teamOrders(s,p,body,esc){
     if(q.blocker)return {disabled:true,html:'<p>'+label+' · '+esc(q.blocker)+'</p>'};
     const other=p.id!==q.home,stay=other&&!p.wild?quote(s,e,p.id,body,true):null;
     const cost=(x,op,name)=>button(target,op,name+' · '+x.days+'d · ~'+gt(x.estimate));
-    return {html:'<article class="deep-row"><strong>'+label+'</strong><p>'+esc(q.lead.c.name)+' leads · skill '+q.skill+' · '+q.odds+'% chance of a find</p>'+
+    const outcome=botany?'estimate '+findings(s,p.id,q.skill).length+' of 4 species':q.odds+'% chance of a find';
+    return {html:'<article class="deep-row"><strong>'+label+'</strong><p>'+esc(q.lead.c.name)+' leads · skill '+q.skill+' · '+outcome+'</p>'+
       '<p>Due now '+gt(q.due)+(stay&&!stay.blocker?' round trip or '+gt(stay.due)+' to stay':'')+'</p><div class="orbit-links">'+
-      cost(q,'start',other?'Return home':'Send team')+(stay&&!stay.blocker?cost(stay,'stay','Stay there'):'')+'</div></article>'};
+      cost(q,'start',botany?'Survey flora':other?'Return home':'Send team')+(stay&&!stay.blocker?cost(stay,'stay','Stay there'):'')+'</div></article>'};
   });
   const blocked=rows.filter(x=>x.disabled);
-  return '<section class="deep-orders"><strong>Independent deep survey</strong>'+
+  return (botany?'<section class="deep-orders flora-site"><strong>'+habitat(s,p.id).name+' · botanical survey</strong>':
+    '<section class="deep-orders"><strong>Independent deep survey</strong>')+
     (trace?'<p>Archive match · '+trace+'. Recovery still uncertain.</p>':'')+
-    '<p>One search per body. Teams may return empty. Minerals sell automatically when funded. Keep or sell alien records and technology.</p>'+
+    (botany?'<p>Survey the settlement surface for native crops and hazards. A better observer identifies more species. Each species the team identifies yields 1 extra unit per harvest.</p>':
+    '<p>One search per body. Teams may return empty. Minerals sell automatically when funded. Keep or sell alien records and technology.</p>')+
     (!rows.length?'<p>Assign a captain and crew to a second ship to send a team.</p>':
-      '<small>Estimates include field supplies, fuel, wages and berth. Delays and damage can cost more. Survey the body first for up to 8 extra percentage points.</small>'+
+      '<small>Estimates include field supplies, fuel, wages and berth. Delays and damage can cost more.'+(botany?'':' Survey the body first for up to 8 extra percentage points.')+'</small>'+
       rows.filter(x=>!x.disabled).map(x=>x.html).join('')+
       (blocked.length?'<details '+(blocked.length===rows.length?'open':'')+'><summary>Unavailable ships · '+blocked.length+'</summary>'+blocked.map(x=>x.html).join('')+'</details>':''))+'</section>';
 }
@@ -93,6 +108,6 @@ export function teamLog(s,esc){
       '<p>'+gt(history.reduce((a,r)=>a+r.paid,0))+' sales · '+gt(history.reduce((a,r)=>a+costs(r)+r.adjustment,0))+
       ' operating costs including fuel used · '+history.filter(r=>r.kind==='empty').length+' blank searches</p>'+
       '<p>Before financing. Includes the last 24 incomplete trips.</p>'+
-      history.map(r=>'<button class="orbit-link" data-action="open-body" data-arg="'+r.port+'|'+r.body+'">'+esc(place(r))+' · '+esc(r.title??r.reason)+
+      history.map(r=>'<button class="orbit-link" data-action="open-body" data-arg="'+r.port+'|'+(r.body==='flora'?'planet':r.body)+'">'+esc(place(r))+' · '+esc(r.title??r.reason)+
         '<small>Day '+r.day+' · '+gt(net(r))+'</small></button>').join('')+'</details>':'')+'</section>';
 }

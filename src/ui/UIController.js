@@ -49,6 +49,7 @@ import { CASH_RESERVE_DAYS, reserveBalance } from '../engine/CashPlan.js';
 import { ITINERARY_LIMIT, pendingStops } from '../engine/DispatchItinerary.js';
 import { planetaryOffice } from './PlanetaryOffice.js';
 import { lockerIcon } from './LockerArt.js';
+import { floraPanel } from './FloraPanel.js';
 import { districtMap, services, landPanel, exhaust } from './DistrictMap.js';
 import { teamLog } from './DeepSurveyPanel.js';
 import { chartable, systemChart, chartIcons } from './SystemChart.js';
@@ -765,7 +766,7 @@ export default class UIController {
       document.querySelector('[data-action="region-directory"]')?.focus({ preventScroll: true });
       return;
     }
-    if (action === 'town-layer' && ['city','road','power','water','air','jobs'].includes(arg)) {
+    if (action === 'town-layer' && ['city','road','power','water','air','jobs','flora'].includes(arg)) {
       this.townLayer = arg;
       this.onAction('render');
       document.querySelector('.town-layers [aria-pressed="true"]')?.focus({ preventScroll:true });
@@ -3687,7 +3688,7 @@ export default class UIController {
         ${control('colony-kit|cancel','Clear request')}</article>`:''}
       ${planetaryOffice(active,control,esc)}
       ${landPanel(colony,active,control,esc)}
-      <div id="surface-shifts" tabindex="-1">${districtMap(colony,plot,this.townLayer,status,terrain)}</div>
+      <div id="surface-shifts" tabindex="-1">${districtMap(colony,plot,this.townLayer,status,terrain)}${floraPanel(colony,plot,this.townLayer,control)}</div>
       ${shift?`<div class="shift-preview"><strong>${plot.priority?'Restore standard shifts':'Give '+esc(plot.id)+' first shift'}</strong>
         <p>Homes and water keep priority. Current allocation would use ${shift.used}/${zoning.available} staff and ${shift.watts}/${zoning.power.available} MW.</p>
         <p>${shift.gain.length?'Gains staff · '+shift.gain.join(', ')+' · ':''}

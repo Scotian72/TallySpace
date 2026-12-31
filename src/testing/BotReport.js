@@ -218,6 +218,10 @@ export function finalizeBotReport(report, session) {
   report.frontierStation = { opened: station?.opened ?? null, made: station?.made ?? 0, sales: station?.sold ?? 0,
     income: station?.income ?? 0, repelled: station?.repelled ?? 0, breaches: station?.breaches ?? 0 };
   const colony = outpost?.colony;
+  if(colony?.ecology){
+    const {plants,picked,spread,damage,biome}=colony.ecology;
+    report.flora={biome,stands:Object.keys(plants).length,picked,spread,damage};
+  }
   report.frontierColony = { fuelMade:outpost?.industry?.fuelPlant?.made ?? 0, protected:Number(!!outpost?.protectStores),
     passage:Number((outpost?.passage?.until ?? 0) >= session.day), opened: colony?.opened ?? null, population: colony?.population ?? 0, health: colony?.health ?? 0,
     shortageDays: colony?.shortageDays ?? 0, produced: colony?.produced ?? 0, sold: colony?.sold ?? 0, income: colony?.income ?? 0 };

@@ -2847,3 +2847,15 @@ button.ops-row:hover {border-color:var(--accent)}
 .deep-row .orbit-links button,.deep-log button.orbit-link{min-height:44px;font-weight:bold;background:#14354b;color:#e1fbff;border:1px solid #5598a6}
 .deep-log button.orbit-link{display:block;width:100%;margin:.25rem 0}
 .deep-row .orbit-links button:hover,.deep-log button.orbit-link:hover{background:#235b70}
+
+.city-grid .city-cell .native-flora{position:absolute;inset:0;pointer-events:none}
+.town-map[data-layer=flora] .city-cell .native-flora{filter:drop-shadow(0 1px 2px #000)}
+.flora-site,.flora-actions,.flora-summary{border-left:3px solid #75e2ae;background:#102a2b;color:#defaf3;padding:.75rem;margin:.6rem 0;line-height:1.45}
+.flora-site strong,.flora-actions strong,.flora-summary b{color:#97f6bc}
+.flora-actions .controls{margin:.45rem 0}
+.flora-actions summary{cursor:pointer;color:#87ecc7;padding:.45rem 0}
+.flora-actions small,.botany-list small{display:block;color:#b3d5e2}
+.botany-list>div,.plant-profile{display:flex;align-items:center;gap:.65rem;margin:.6rem 0}
+.botany-list svg,.plant-profile svg{background:#0c1a2b;flex:0 0 76px;width:76px;border-radius:4px}
+.plant-profile p,.flora-summary p{margin:.2rem 0}
+@media(max-width:500px){.city-grid .city-cell b{font-size:.62rem}.botany-list svg{flex-basis:54px;width:54px}}

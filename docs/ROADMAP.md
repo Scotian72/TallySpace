@@ -4,7 +4,9 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.7.74)
+## 1. Where things stand (v3.7.75)
+
+[Settlement ecosystems](SETTLEMENT-ECOLOGY.md) connect fleet surveys, useful and dangerous native plants, district development, air pollution and surface stores. Field orders are manual. Plant processing chains and interplanetary transplanting remain open.
 
 [Independent teams](DEEP-SURVEYS.md) can search a specific body from another ship. They can return, relocate, fail or sell research rights to the regional board.
 

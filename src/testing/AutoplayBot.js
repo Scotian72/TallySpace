@@ -1,3 +1,4 @@
+import {flora as nativeFlora} from '../data/flora.js';
 import {ACCORDS as accordLines} from '../data/accords.js';
 import {COMPANY_BY_ID as accordFirms} from '../data/companies.js';
 import {view as pactView} from '../engine/Diplomacy.js';
@@ -978,6 +979,17 @@ export default class AutoplayBot {
     else if (!colony.started && !colony.readyToBuild) this.act('COLONY_ASSEMBLE', s.outpostAction('colony-build'));
     else if (!colony.opened && !colony.landingBlocker) this.act('COLONY_LAND', s.outpostAction('colony-land'));
     else if (colony.opened && !colony.exportEnabled) this.act('COLONY_EXPORT', s.outpostAction('colony-export'));
+    if(colony.ecology&&colony.population&&s.company.cash>6000){
+      const plots=Object.entries(colony.ecology.plants);
+      const patch=plots.find(([,p])=>p.risk)||plots.find(([,p])=>p.stage===2&&!p.identified);
+      if(patch){
+        const [id,p]=patch;
+        const order=!p.identified?'identify':colony.stock.parts>2?'contain':'clear';
+        this.act('FIELD_CREW',s.outpostAction('colony-flora',id+':'+order+':'+p.kind));
+      }
+      const ripe=plots.find(([,p])=>p.identified&&p.stage===2&&!p.risk&&colony.stock[nativeFlora[p.kind].good]<colony.bills.surface[nativeFlora[p.kind].good]);
+      if(ripe)this.act('HARVEST',s.outpostAction('colony-flora',ripe[0]+':harvest:'+ripe[1].kind));
+    }
     if (this.exerciseColonyTrade && colony.opened) {
       if (active.blockade?.closed) {
         if (!active.protectStores) this.act('PROTECT_STORES',s.outpostAction('protect-stores'));

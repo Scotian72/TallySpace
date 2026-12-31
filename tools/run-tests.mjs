@@ -23120,6 +23120,152 @@ function basin73(){
   g.company.cash=200000;
   return g;
 }
+import * as Eco75 from '../src/engine/Ecology.js';
+import {flora as plants75} from '../src/data/flora.js';
+import {peers as adjacent75} from '../src/engine/ColonyGrid.js';
+import {sprite as plantSprite75} from '../src/ui/FloraPanel.js';
+import {plantOrders as orders75} from '../src/ui/DeepSurveyPanel.js';
+
+test('FLOR1 all settlement approaches have reproducible plant communities without consuming campaign draws',()=>{
+  const g=gridColony(),state=g.rng.state,types=new Set(),worlds=new Set();
+  for(const port of Object.keys(registry73)){
+    const e=Eco75.habitat(g,port);
+    assert.deepEqual(Eco75.habitat(g,port),e);
+    assert.equal(new Set(e.species).size,4);
+    assert.ok(!plants75[e.species[0]].hazard&&plants75[e.species[1]].hazard);
+    assert.equal(Eco75.findings(g,port,25).length,2);
+    assert.equal(Eco75.findings(g,port,78).length,4);
+    e.species.forEach(k=>types.add(k));
+    worlds.add(e.biome);
+  }
+  assert.equal(types.size,8);
+  assert.ok(worlds.size>=3);
+  for(const kind of types)for(const stage of [0,1,2]){
+    const art=plantSprite75({kind,stage,fenced:true});
+    assert.match(art,/native-flora/);
+    assert.doesNotMatch(art,/undefined|NaN/);
+  }
+  assert.equal(Eco75.habitat(g,'new-canaan'),null);
+  assert.equal(g.rng.state,state);
+});
+test('FLOR2 independent botanists deliver a persistent field guide and improve actual harvests',()=>{
+  let g=gridColony();
+  const port='veil-sluice',ship=g.fleet[0].id;
+  assert.equal(g.deepSurvey('start','new-canaan','flora',ship).ok,false);
+  assert.ok(g.deepSurvey('start',port,'flora',ship).ok);
+  assert.equal(g.deepSurvey('start',port,'flora',ship).ok,false);
+  stockedDays(g,4);
+  g=roundTrip(g);
+  assert.equal(g.getSurveyAssignment(ship),'deep-survey');
+  stockedDays(g,22);
+  g=roundTrip(g);
+  const r=g.exploration.reports[port+'|flora'];
+  assert.equal(r.status,'catalogued');
+  assert.equal(r.paid,0);
+  assert.equal(g.deepSurvey('sell',port,'flora').ok,false);
+  const c=g.outposts.project.colony;
+  assert.equal(g.getOutpostView().active.colony.ecology.known.length,4);
+  assert.match(orders75(g,systemById[port],'moon',profileEscape),/Deepvine/);
+  c.stock.water=10;
+  assert.ok(g.outpostAction('colony-flora','B4:harvest:deepvine').ok);
+  assert.equal(c.stock.water,17);
+  assert.equal(c.ecology.plants.B4.stage,0);
+  assert.equal(g.outpostAction('colony-flora','B4:harvest:deepvine').ok,false);
+  assert.equal(roundTrip(g).outposts.project.colony.ecology.picked,7);
+});
+test('FLOR3 plants colonize adjacent vacant plots, forecasts leave the real map alone and toxic air kills growth',()=>{
+  const g=gridColony(),p=g.outposts.project,c=p.colony;
+  const before=structuredClone(c.ecology);
+  forecastSurface(g,p,[],g.getOutpostView().active.target);
+  assert.deepEqual(c.ecology,before);
+  stockedDays(g,c.ecology.days);
+  assert.equal(c.ecology.spread,2);
+  for(const [id,patch] of Object.entries(c.ecology.plants)){
+    assert.ok(!c.districts[id]&&!c.grid.tiles[id].road);
+    if(before.plants[id])continue;
+    assert.ok(adjacent75[id].some(x=>before.plants[x]?.kind===patch.kind));
+    assert.equal(patch.stage,0);
+  }
+  assert.deepEqual(roundTrip(g).outposts.project.colony.ecology,c.ecology);
+  c.land.air.F2=100;
+  for(let n=0;n<3;n++)Eco75.advance(c,c.ecology.next,()=>{});
+  assert.equal(c.ecology.plants.F2,undefined);
+});
+test('FLOR4 mature plants draw real supplies, containment protects buildings and local crops regrow',()=>{
+  const g=gridColony(),c=g.outposts.project.colony;
+  assert.ok(g.outpostAction('colony-district','A4:workshop').ok);
+  const act=value=>g.outpostAction('colony-flora',value).ok;
+  assert.equal(act('B4:harvest:deepvine'),false);
+  assert.ok(act('B4:identify:deepvine'));
+  assert.equal(act('B4:identify:deepvine'),false);
+  const money=g.company.cash,parts=c.stock.parts;
+  const copy=structuredClone(c);
+  Eco75.advance(copy,copy.ecology.next,()=>{});
+  assert.equal(copy.stock.water,c.stock.water-1);
+  assert.ok(act('B4:contain:deepvine'));
+  assert.equal(g.company.cash,money-280);
+  assert.equal(c.stock.parts,parts-1);
+  assert.equal(act('B4:contain:deepvine'),false);
+  const water=c.stock.water;
+  Eco75.advance(c,c.ecology.next,()=>{});
+  assert.equal(c.stock.water,water);
+  assert.equal(act('B4:harvest:deepvine'),false);
+  c.stock.water=12;
+  assert.ok(act('B4:harvest:deepvine'));
+  assert.equal(c.stock.water,18);
+  for(let i=0;i<2;i++)Eco75.advance(c,c.ecology.next,()=>{});
+  assert.equal(c.ecology.plants.B4.stage,2);
+  assert.ok(act('B4:clear:deepvine'));
+  assert.ok(act('B4:plant:deepvine'));
+  assert.ok(c.ecology.plants.B4.fenced);
+  assert.equal(c.ecology.plants.B4.stage,0);
+});
+test('FLOR5 roads remove stands and block propagation, malformed saves cannot seed buildings or locked tracts',()=>{
+  const g=gridColony(),c=g.outposts.project.colony;
+  assert.ok(g.outpostAction('colony-line','B4:road').ok);
+  assert.ok(!c.ecology.plants.B4);
+  stockedDays(g,12);
+  assert.equal(c.ecology.plants.B4,undefined);
+  const raw=g.toSave(),eco=raw.outposts.projects['veil-sluice'].colony.ecology;
+  eco.plants={A1:{kind:'deepvine',stage:2},B4:{kind:'deepvine',stage:2},L4:{kind:'deepvine',stage:2},E3:{kind:'bogus',stage:0}};
+  eco.known=['bogus','deepvine','deepvine'];
+  const loaded=GameSession.fromSave(raw).outposts.project.colony.ecology;
+  assert.deepEqual(loaded.plants,{});
+  assert.deepEqual(loaded.known,['deepvine']);
+  delete raw.outposts.projects['veil-sluice'].colony.ecology;
+  assert.ok(Object.keys(GameSession.fromSave(raw).outposts.project.colony.ecology.plants).length>0);
+});
+test('FLOR6 expansion seeds new land while cleared plots and the command hub stay separate',()=>{
+  const g=gridColony(),c=g.outposts.project.colony;
+  assert.ok(g.outpostAction('colony-landworks','0').ok);
+  stockedDays(g,6);
+  assert.equal(c.ecology.area,32);
+  assert.ok(Object.keys(c.ecology.plants).some(id=>/^[GH]/.test(id)));
+  assert.equal(g.outpostAction('colony-flora','A1:plant:deepvine').ok,false);
+  assert.deepEqual(fleetInvariants(g),[]);
+});
+
+test('FLOR7 staffed frontier surveys return from every settlement approach before crew sign off',()=>{
+  for(const port of Object.keys(registry73)){
+    const territory=systemById[port].region;
+    const g=newTerritoryGame({territory,suppliers:1,seed:2197});
+    g.uncharted.regions[territory].charted=g.day;
+    const entry=g.fleet[0],staging=entry.ship.location;
+    entry.ship.location=g.ship.location='arclight-yard';
+    assert.ok(g.fleetModuleAction('install',entry.id,'extended-tanks').ok);
+    entry.ship.location=g.ship.location=staging;
+    const q=Deep74.quote(g,entry,port,'flora');
+    assert.equal(q.blocker,null,port);
+    assert.ok(g.deepSurvey('start',port,'flora',entry.id).ok);
+    play(g,q.days+9);
+    const record=g.exploration.reports[port+'|flora'];
+    assert.equal(record?.status,'catalogued',port);
+    assert.equal(entry.ship.location,staging,port);
+    assert.ok(entry.ship.fuel>=0);
+    assert.deepEqual(Deep74.problems(g),[]);
+  }
+});
+
 test('ORBS1 distinct stable targets and a single matched frontier site per registered approach',()=>{
   const g=newDerelictGame({seed:123}),state=g.rng.state;
   const kinds=new Set();

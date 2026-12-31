@@ -1,3 +1,4 @@
+import * as Ecology from './Ecology.js';
 import * as Planet from './PlanetWorks.js';
 import * as Civic from './CivicLife.js';
 import { advanceIndustry } from './FrontierIndustry.js';
@@ -83,6 +84,7 @@ export function loadColony(s, project, saved) {
   colony.oreUsed = bounded(saved.oreUsed, colony.produced - colony.surfaceOre - colony.ore - colony.manual - colony.sold);
   colony.income = bounded(saved.income, R.export.budget);
   colony.lastBooked = day(saved.lastBooked, s.day) ?? 0;
+  Ecology.restore(s,colony,project.port,saved.ecology);
   return colony;
 }
 
@@ -184,6 +186,7 @@ export function colonyAction(s, project, action, value, note, pay) {
     return s.say(`${people} settlers booked. The landing can proceed when the station and surface are ready.`);
   }
   if (!colony.opened) return s.say('Land the founding party first.', false);
+  if (action === 'colony-flora') return Ecology.order(s,project,value,note,pay);
   if (action === 'colony-kit') {
     if (value==='cancel') {
       colony.kit=null;
@@ -353,6 +356,7 @@ function advanceLanding(s, project, colony, note) {
   colony.landing = null;
   if (!colony.opened) {
     colony.opened = s.day;
+    Ecology.restore(s,colony,project.port,null);
     colony.health = 90;
     colony.nextClinic = s.day + 3;
     colony.nextService = s.day + 7;
@@ -397,6 +401,7 @@ function advanceCommunity(s, project, colony, note) {
   const outages = Grid.grow(colony, serviceDay.network, serviceDay.assigned, note, project.online);
   Civic.populationDay(s, project, colony, Districts.capacity(colony, s.day), note, outages || exposed);
   Planet.advance(project,s.day,note);
+  Ecology.advance(colony,s.day,note,serviceDay.assigned);
   if (!wasShort && short.length) note(`The colony reported shortages of ${short.map((good) => GOODS[good].short.toLowerCase()).join(', ')}. Check the orbital deliveries and surface shuttle.`);
   if (wasShort && !short.length) note('Surface stocks recovered. All resident supply orders are being met.');
   if (s.day >= colony.nextFarm && stock.water >= daily + R.farm.water && colony.habitat >= 50) {
@@ -422,6 +427,7 @@ export function advanceColony(s, project, note, orbitalCaps) {
   }
   advanceLanding(s, project, colony, note);
   if (colony.opened && colony.opened < s.day && colony.population) advanceCommunity(s, project, colony, note);
+  else if(colony.opened) Ecology.advance(colony,s.day,note);
 }
 
 export function depotNeeds(project) {
@@ -439,7 +445,7 @@ export function forecastSurface(s, project, arrivals, capacity) {
   // Use the real shuttle manifests and production routines on a detached copy.
   // There are no speculative market purchases, new repairs or random events.
   const stock = { ...project.stores };
-  const colony = { ...project.colony, land:{ ...project.colony.land, air:{...project.colony.land.air} }, stock: { ...project.colony.stock }, packed: { ...project.colony.packed },
+  const colony = { ...project.colony, ecology: structuredClone(project.colony.ecology), land:{ ...project.colony.land, air:{...project.colony.land.air} }, stock: { ...project.colony.stock }, packed: { ...project.colony.packed },
     districts: Object.fromEntries(Object.entries(project.colony.districts).map(([id,d]) =>
       [id, { ...d, made: { ...d.made } }])),
     grid: { ...project.colony.grid, mined: { ...project.colony.grid.mined } },
@@ -486,7 +492,7 @@ export function colonyView(s, project) {
   const colony = project.colony;
   if (!colony) return { canPlan: true };
   const ground = profile(project);
-  return { ...colony, kitModel:colony.kit ? buildings[colony.kit] : null, works:Planet.view(s,project), profile: ground, bills: R, readyToBuild: assemblyBlocker(s, project), landingBlocker: landingBlocker(s, project),
+  return { ...colony, ecology:Ecology.view(s,project), kitModel:colony.kit ? buildings[colony.kit] : null, works:Planet.view(s,project), profile: ground, bills: R, readyToBuild: assemblyBlocker(s, project), landingBlocker: landingBlocker(s, project),
     permit: s.campaignPace === 'long' && !colony.opened ? { blocker: settlementPermit(s, project),
       operatingDays: Math.min(STATION_WATCH_DAYS, project.station.operatingDays ?? 0), target: STATION_WATCH_DAYS } : null,
     capacity: Districts.capacity(colony, s.day), zoning: colony.opened ? Districts.districtView(s, colony, ground.melt, project.incidents?.local?.kind === 'pump', project.online, project.commerce?.enabled) : null,
@@ -515,6 +521,7 @@ export function colonyProblems(project, today) {
   if (priority.length>1 || priority.some(d=>!R.servicePriority.includes(d.type) || ['water','recycler','cistern'].includes(d.type)))
     return ['Invalid district shift priority'];
   if (colony.kit && !Object.hasOwn(buildings,colony.kit)) return ['Invalid construction supply request'];
+  if (!Ecology.valid(colony,today)) return ['Invalid settlement ecology'];
   if (!Planet.valid(colony,today)) return ['Invalid planetary development'];
   if (!Grid.valid(colony.grid, today)) return ['Invalid colony utilities or mineral reserves'];
   if (!project.station?.opened || (colony.population && !colony.opened) || colony.population + (colony.landing?.people ?? 0) > Districts.capacity(colony, today)

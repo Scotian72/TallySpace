@@ -1255,7 +1255,7 @@ export function runFleetDay(s) {
 }
 
 const atDisembarkationPort = (s, entry) => !systemById[entry.ship.location].wild
-  || !(s.getOutpostAssignment(entry.id) || s.getFrontierFreightAssignment(entry.id));
+  || !(s.getOutpostAssignment(entry.id) || s.getFrontierFreightAssignment(entry.id) || Deep.mission(s,entry.id));
 
 function fleetDay(s, entry, wasUnderway,desk) {
   const { ship } = entry;

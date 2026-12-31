@@ -1,4 +1,4 @@
-import {teamOrders} from './DeepSurveyPanel.js';
+import {teamOrders,plantOrders} from './DeepSurveyPanel.js';
 import {bodies,inspect,journal,groundAt} from '../engine/BodySurveys.js';
 import {OUTPOST_RULES} from '../data/frontierOutpost.js';
 import {GOODS} from '../data/trade.js';
@@ -51,7 +51,7 @@ export function fieldPanel(s,p,body,esc){
     '<b>'+names[body]+' · '+g.terrain+'</b></div><div class="field-data">'+data+price+
     (!remote&&actions?'<small>1 day round trip · '+s.ship.fuel+' fuel · '+v.probes+' probes aboard'+
       (expedition?.home?' · '+expedition.home.fuel+' fuel home':'')+'</small><div class="orbit-links">'+actions+'</div>':'')+
-    (why?'<p class="subtext">'+esc(why)+'</p>':'')+'</div></div>'+candidate(s,v,esc,flight)+teamOrders(s,p,body,esc);
+    (why?'<p class="subtext">'+esc(why)+'</p>':'')+'</div></div>'+candidate(s,v,esc,flight)+plantOrders(s,p,body,esc)+teamOrders(s,p,body,esc);
 }
 export function logPanel(s,p,esc){
   const local=bodies.filter(key=>s.bodySurveys[p.id+'|'+key]).length;

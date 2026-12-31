@@ -1,9 +1,11 @@
+import { sprite } from './FloraPanel.js';
+import { flora } from '../data/flora.js';
 import { haze, pollution } from '../engine/PlanetWorks.js';
 import { districtTile, landingStrip } from './WorldArt.js';
 import { formatTallies as money } from '../currency.js';
 
 const inks = {road:'#ffe094',power:'#ff9c57',water:'#65efff'};
-const layers = {city:'Town',road:'Roads',power:'Power',water:'Water',air:'Air',jobs:'Jobs'};
+const layers = {city:'Town',road:'Roads',power:'Power',water:'Water',air:'Air',jobs:'Jobs',flora:'Flora'};
 const names = {recycler:'Reclaim',growbeds:'Grow beds',cistern:'Cistern',yeast:'Vats',foundry:'Foundry',
   water:'Water',solar:'Solar',mine:'Mine',smelter:'Smelter',toolshop:'Tools',scrubber:'Filter',workshop:'Workshop'};
 const ranks = ['Housing','Block','Centre'];
@@ -46,13 +48,16 @@ export function districtMap(c,selected,layer,status,terrain) {
   const cells=plots.map(p=>{
     const type=p.home?ranks[p.home.rank]:names[p.type]??p.label;
     const ground=terrain[p.terrain];
-    const caption=city?(type??({sun:'Sun',ice:c.profile.melt?'Ice':'Flats',rock:'Rock'})[p.terrain]):state(p,layer);
+    const plant=c.ecology?.plants[p.id];
+    const tag=plant?(plant.identified?flora[plant.kind].name:'Unknown'):'';
+    const badge=plant?(plant.fenced?'Fenced':['Shoot','Growing','Mature'][plant.stage]):'';
+    const caption=layer==='flora'?(plant?badge:type??(has(p,'road')?'Road':'Open')):city&&plant?tag:city?(type??({sun:'Sun',ice:c.profile.melt?'Ice':'Flats',rock:'Rock'})[p.terrain]):state(p,layer);
     const bad=city || layer==='jobs' ? p.active && (!p.staffed || p.fault || p.waiting) : caption==='Cut';
-    const label=[p.id,ground,type,status(p),city?'':caption].filter(Boolean).join(' · ');
+    const label=[p.id,ground,type,tag,badge,plant?.risk?'At risk':'',status(p),city?'':caption].filter(Boolean).join(' · ');
     return `<button type="button" class="colony-plot city-cell${bad?' city-off':''}" title="${label}" aria-label="${label}"
       data-shift="${p.priority?'priority':bad?'offline':p.active?'live':'land'}" data-air="${haze(p.air)}" data-action="colony-plot" data-district="${p.type}" data-arg="${p.id}" aria-pressed="${selected.id===p.id}">
-      ${districtTile(p,c.profile.melt)}${overlay(p,byId,layer)}
-      <span>${p.id}${p.id==='A1'?' ★':''}</span><b>${caption}</b>${bad?'<i>!</i>':''}</button>`;
+      ${districtTile(p,c.profile.melt)}${plant&&(city||layer==='flora')?sprite(plant):''}${overlay(p,byId,layer)}
+      <span>${p.id}${p.id==='A1'?' ★':''}</span><b>${caption}</b>${bad||plant?.risk&&(city||layer==='flora')?'<i>!</i>':''}</button>`;
   }).join('');
   return `<div class="town-map" data-layer="${layer}">
     <h4>District map <span>${c.population} / ${c.capacity} residents</span></h4>
@@ -63,7 +68,7 @@ export function districtMap(c,selected,layer,status,terrain) {
     `<button type="button" data-action="town-layer" data-arg="${id}" aria-pressed="${layer===id}">${label}</button>`).join('')}</div>
     ${layer==='air'?`<p class="air-guide"><b>Clear 0–29</b> · <b>Haze 30+</b> · <b>Toxic 60+</b></p>`:''}
     <div class="colony-plots city-grid" role="group" aria-label="Surface plots">${cells}</div>
-    <p class="town-key">${layer==='jobs'?'★ First shift · Vacant needs workers · Idle lacks inputs or storage · Select a workplace for staffing options':city?'★ Landing hub · Tap a plot to build':layer==='air'?'Daily cleanup −1 · Scrubbers −8':layer==='power'?'Orange cables · '+power.used+' MW supplied':layer==='road'?'Gold roads · Connect back to A1':'Blue pipes · Routes to shared water stores'}
+    <p class="town-key">${layer==='flora'?'! Threat to nearby buildings · Teal fence contains growth · Select a plot for field orders':layer==='jobs'?'★ First shift · Vacant needs workers · Idle lacks inputs or storage · Select a workplace for staffing options':city?'★ Landing hub · Tap a plot to build':layer==='air'?'Daily cleanup −1 · Scrubbers −8':layer==='power'?'Orange cables · '+power.used+' MW supplied':layer==='road'?'Gold roads · Connect back to A1':'Blue pipes · Routes to shared water stores'}
     ${offline?' · '+offline+' on hold':''}</p>
     ${shortage?`<p class="town-low">Demand exceeds generation. Add solar or pause industry. Homes have priority.</p>`:''}
     </div>`;
