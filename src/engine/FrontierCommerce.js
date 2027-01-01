@@ -21,7 +21,7 @@ export function loadCommerce(project, raw) {
   if (!project.colony?.opened || !raw) return null;
   const sold = Object.fromEntries(goods.map((good) => [good, bounded(raw.sold?.[good], R.lines[good].demand)]));
   const { made, parts, manual } = project.station;
-  const produced = Math.max(0, made - parts - manual - project.station.sold);
+  const produced = Math.max(0, made - parts - manual - project.station.sold - (project.station.dockSales ?? 0));
   const fitted = bounded(raw.fitted, Math.min(produced, bounded(raw.sold?.parts, produced)));
   sold.parts = bounded(raw.sold?.parts, Math.min(produced, R.lines.parts.demand + fitted));
   const stock = Object.fromEntries(['food', 'water'].map((good) => [good, bounded(raw.stock?.[good], R.lines[good].storage)]));
@@ -104,7 +104,7 @@ export function loadShipment(raw, project, capacity) {
   const station = project.station;
   const parts = shipment.find(({ good }) => good === 'parts')?.units ?? 0;
   const marketOrders = Object.values(project.orders).reduce((sum, { sale }) => sum + (sale && (sale.good ?? 'parts') === 'parts' ? sale.units : 0), 0);
-  if (parts + marketOrders + commerceParts(project) + station.parts + station.manual + station.sold > station.made) return null;
+  if (parts + marketOrders + commerceParts(project) + station.parts + station.manual + station.sold + (station.dockSales ?? 0) > station.made) return null;
   return shipment;
 }
 

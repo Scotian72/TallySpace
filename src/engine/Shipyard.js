@@ -26,12 +26,26 @@ import { compactHangar } from '../data/smallCraft.js';
 
 const CLASS_IDS = Object.keys(SHIP_CLASSES).filter((id) => !SHIP_CLASSES[id].yard && !SHIP_CLASSES[id].customOnly);
 
+const smallTraders = CLASS_IDS.filter(id => FRAMES[SHIP_CLASSES[id].design.frame].minCrew <= 3);
+
+// Keep one small commercial berth even in a naval yard. Capital designs
+// remain orderable between used auctions. No additional random draws.
+export function yardSlot(systemId, day, index) {
+  const local = Object.keys(SHIP_CLASSES).filter(id => SHIP_CLASSES[id].yard === systemId);
+  const month = Math.floor((day-1)/R.marketRefreshDays);
+  const specialty = local[index];
+  if (specialty && systemId === 'arclight-yard' && index !== month % local.length)
+    return [smallTraders[(month + index) % smallTraders.length]];
+  if (specialty) return [specialty];
+  return index === R.listingsPerYard-1 ? smallTraders : CLASS_IDS;
+}
+
 function registryNumber(rng) { return `NC-${rng.int(1000, 9999)}`; }
 
 function usedListing(s, systemId, index) {
   const { rng } = s;
-  const specialty = Object.keys(SHIP_CLASSES).filter((id) => SHIP_CLASSES[id].yard === systemId)[index];
-  const classId = specialty || rng.pick(CLASS_IDS);
+  const pool = yardSlot(systemId,s.day,index);
+  const classId = pool.length === 1 ? pool[0] : rng.pick(pool);
   const cls = SHIP_CLASSES[classId];
   const ageYears = rng.int(4, 26);
   const condition = Math.max(48, Math.min(94, Math.round(94 - ageYears * 1.4 + rng.int(-6, 6))));

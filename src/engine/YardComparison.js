@@ -156,6 +156,20 @@ function localStaff(s, model) {
     pay: view.dailyWages + Watches.wages(model), existingPay: workers.reduce((total, row) => total + row.currentPay, 0) };
 }
 
+// Gross payroll follows the hull. Existing workers transfer their wages
+// from another ship, so only their pay change counts against new cash.
+export function usedWatch(s, listing) {
+  const model = buildShip({...listing,design:SHIP_CLASSES[listing.classId].design,
+    value:listing.price,location:s.ship.location,day:s.day});
+  const staff = localStaff(s,model);
+  const estimate = Math.max(180,s.payScales?.crew ?? 0);
+  const pay = staff.pay + staff.missing*estimate;
+  const berth = s.getFleetDockFee(s.ship.location);
+  const extra = (pay-staff.existingPay+berth)*reviewDays + staff.signing;
+  return {missing:staff.missing, pay, days:reviewDays, berth, extra,
+    cashLeft:cashProjection(s,reviewDays).closingCash-listing.price-extra};
+}
+
 function financialOutlook(s, candidate, staff, quote, wait, berth, charter) {
   const base = cashProjection(s, wait + berthDays);
   const projected = wait ? base.rows[wait - 1].cash : s.company.cash;

@@ -1,6 +1,5 @@
 import { COLONY_DISTRICTS as districts } from '../data/frontierColony.js';
-import { OUTPOST_SITES } from '../data/frontierOutpost.js';
-import { plannedFloor } from './ResourcePlan.js';
+import { plannedFloor, orbitalUse } from './ResourcePlan.js';
 import { ESSENTIALS } from '../data/resourcePlan.js';
 import { FRONTIER_TENDERS } from '../data/frontierTenders.js';
 
@@ -13,8 +12,8 @@ export function supplyWatch(p, inbound, lead=6) {
   const mouths=c.population+(c.landing?.people??0);
   const daily=Math.ceil(mouths/9);
   const upkeep=Math.ceil(mouths/18);
-  const water=(OUTPOST_SITES[p.port].drinking??1)+1;
-  const bills={food:[2,daily],water:[water,daily],medicine:[1/7,upkeep/3],parts:[2/7,1/7],metals:[0,1/7]};
+  const {food,water,weeklyParts}=orbitalUse(p);
+  const bills={food:[food,daily],water:[water,daily],medicine:[1/7,upkeep/3],parts:[weeklyParts/7,1/7],metals:[0,1/7]};
   const kit=districts[c.kit];
   const rows=FRONTIER_TENDERS.goods.map(good=>{
     const [orbit,surface]=bills[good];
@@ -24,11 +23,17 @@ export function supplyWatch(p, inbound, lead=6) {
     const gap=kit && ['metals','parts'].includes(good)?Math.max(0,kit[good]+2-local):0;
     const emergency=!!c.shortages.includes(good) && !c.isolation;
     const ground=c.isolation?0:Math.max(gap,Math.max(0,Math.ceil(lead*surface)-local));
-    const units=Math.max(0,Math.max(ESSENTIALS[good],plannedFloor(p,good),lead>6?Math.ceil(lead*orbit):0)+ground-stock-incoming);
+    // Boxed, unbooked food and water can replenish the orbital pantry.
+    // Do not count these towards emergency floors or a surface building kit.
+    const floor=Math.max(ESSENTIALS[good],plannedFloor(p,good));
+    const target=Math.max(floor,lead>6?Math.ceil(lead*orbit):0)+ground;
+    const boxed=c.localFirst && (good==='food'||good==='water')
+      ? Math.min(p.commerce?.stock[good]??0,target-floor) : 0;
+    const units=Math.max(0,target-stock-incoming-boxed);
     const shortage=emergency||!!(orbit&&stock<Math.ceil(orbit));
     const days=Math.min(dock??Infinity,c.isolation?Infinity:home??Infinity);
     const rank=shortage?0:days<=3?1:days<=7?2:gap?3:4;
-    return {good,local,stock,incoming,home,dock,gap,units,shortage,rank};
+    return {good,local,stock,incoming,boxed,home,dock,gap,units,shortage,rank};
   });
   return rows.sort((a,b)=>a.rank-b.rank||b.units-a.units);
 }

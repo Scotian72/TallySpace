@@ -15,6 +15,8 @@ import { scoutRound, scoutView, buyFix, loadScouts, publicRace } from './RivalSu
 import { reserveBalance } from './CashPlan.js';
 import { buyBlocker, deliverGoods, holdUsed, normalStock, quote, receiveStock, reservedFor, sellBlocker, settleCargoSale } from './Trade.js';
 import { record } from './FrontierAccounts.js';
+import { boxedSurplus, outputReserve } from './ResourcePlan.js';
+import { FRONTIER_COMMERCE } from '../data/frontierCommerce.js';
 import { closed as underBlockade } from './Blockade.js';
 import { loadHaul, haulAction, haulDay, haulView, freightRoom, receiveFreight } from './FrontierOutpost.js';
 import { formatTallies as gt } from '../currency.js';
@@ -163,6 +165,44 @@ export function terminalCapacity(s,p){
   return Math.min(10,Math.floor(c.population/2),Math.floor(st.staff/4));
 }
 
+// A visiting freighter can provision once on a paid call. Only boxed
+// exports are for sale. The shipper pays from its own industrial account.
+export function provisionVisitor(s,p,a,value){
+  if(!p.commerce?.enabled || !terminalCapacity(s,p))return 0;
+  const {food,water}=FRONTIER_COMMERCE.lines;
+  const price=food.price+water.price;
+  const limit=Math.min(Math.floor(value*.22),a.cash-120000);
+  const pairs=Math.min(6,Math.floor(limit/price),boxedSurplus(p,'food'),boxedSurplus(p,'water'));
+  if(pairs<=0 || !pay(a,pairs*price))return 0;
+  p.commerce.stock.food-=pairs;
+  p.commerce.stock.water-=pairs;
+  const st=p.station, cash=pairs*price;
+  st.provisionLots=(st.provisionLots??0)+pairs;
+  st.provisionIncome=(st.provisionIncome??0)+cash;
+  s.company.cash+=cash;
+  s.trackFinance({income:cash});
+  record(p,s.day,'sales',cash);
+  return pairs;
+}
+
+// Cargo customers can buy up to two replacement parts against the space
+// their ticket freed. Preserve factory, defence and owner reserves.
+export function sellDockParts(s,p,a,value){
+  if(!p.commerce?.enabled || !terminalCapacity(s,p) || !Number.isSafeInteger(a.stock))return 0;
+  const price=FRONTIER_COMMERCE.lines.parts.price, st=p.station;
+  const spare=st.parts-Math.max(FRONTIER_COMMERCE.factoryReserve,outputReserve(p,'parts'));
+  const budget=Math.min(Math.floor(value*.15),a.cash-120000);
+  const qty=Math.min(2,R.inventory-a.stock,spare,Math.floor(budget/price));
+  if(qty<=0 || !pay(a,qty*price))return 0;
+  st.parts-=qty;
+  st.dockSales=(st.dockSales??0)+qty;
+  a.stock+=qty;
+  s.company.cash+=qty*price;
+  s.trackFinance({income:qty*price});
+  record(p,s.day,'sales',qty*price);
+  return qty;
+}
+
 export function handleCargo(s,p,a,value){
   const fee=Math.floor(value*.32);
   if(!fee || a.cash-fee<120000 || !pay(a,fee))return false;
@@ -172,6 +212,8 @@ export function handleCargo(s,p,a,value){
   s.company.cash+=fee;
   s.trackFinance({income:fee});
   record(p,s.day,'sales',fee);
+  provisionVisitor(s,p,a,value);
+  sellDockParts(s,p,a,value);
   return true;
 }
 
@@ -235,6 +277,7 @@ function industrialRound(s,explore){
         s.company.cash+=fee;
         s.trackFinance({income:fee});
         record(site,s.day,'sales',fee);
+        provisionVisitor(s,site,a,t.value);
       }
     }
     if(terminals.length && !a.claims && known(s,id) && standingWith(s,id)>=35){

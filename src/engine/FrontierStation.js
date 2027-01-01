@@ -61,6 +61,12 @@ export function loadStation(raw, project, s, rivals) {
     book.handled=amount(raw.handled,s.day*10);
     book.handlingIncome=amount(raw.handlingIncome,book.handled*10000);
   }
+  if(raw.dockSales)book.dockSales=amount(raw.dockSales,Math.max(0,Math.min((book.handled??0)*2,
+    book.made-book.parts-book.manual-book.sold)));
+  if(raw.provisionLots){
+    book.provisionLots=amount(raw.provisionLots,((book.visits??0)+(book.handled??0))*6);
+    book.provisionIncome=amount(raw.provisionIncome,book.provisionLots*10000);
+  }
   if(raw.visitors===true)book.visitors=true;
   if(raw.visits){book.visits=amount(raw.visits,s.day*4);book.visitIncome=amount(raw.visitIncome,book.visits*10000);}
   book.guardExpense = amount(raw.guardExpense);
@@ -436,7 +442,7 @@ export function stationProblems(project) {
   const escrow = sales.reduce((sum, sale) => sum + sale.value, 0);
   const shipping = sales.reduce((sum, sale) => sum + sale.units, 0);
   return station.parts < 0 || station.parts > R.factory.output || station.integrity < 0 || station.integrity > 100
-    || station.parts + station.manual + station.sold + shipping + commerceParts(project) > station.made
+    || station.parts + station.manual + station.sold + (station.dockSales??0) + shipping + commerceParts(project) > station.made
     || station.buyer < 0 || station.buyer + station.income + escrow !== R.export.budget
     ? ['Invalid machine shop output, station integrity or export escrow'] : [];
 }

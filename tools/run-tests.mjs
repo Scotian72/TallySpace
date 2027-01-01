@@ -24411,6 +24411,125 @@ test('ZG5 relief adds to payroll and an understaffed station stops assembly', ()
   assert.equal(g.outpostAction('colony-build').ok,false);
 });
 
+test('ZJ1 docked carriers consume surplus pairs from a real budget without tapping the cooperative or pantry',async()=>{
+  const {handleCargo,provisionVisitor}=await import('../src/engine/PowerIndustry.js');
+  const {loadCommerce}=await import('../src/engine/FrontierCommerce.js');
+  const g=gridColony(),p=g.outposts.project;
+  p.online=true;
+  Object.assign(p.station,{visitors:true,staff:48,integrity:100});
+  Object.assign(p.colony,{population:16,approval:80,shortages:[],health:100,habitat:100});
+  p.commerce=loadCommerce(p,{enabled:true,stock:{food:10,water:5}});
+  const cash=g.company.cash, sales=p.accounts.totals.sales, buyer=p.commerce.cash;
+  const carrier={cash:124000,spending:0};
+  assert.ok(handleCargo(g,p,carrier,10000));
+  assert.deepEqual(p.commerce.stock,{food:7,water:2});
+  assert.equal(p.commerce.cash,buyer);
+  assert.equal(g.company.cash-cash,3995);
+  assert.equal(p.accounts.totals.sales-sales,3995);
+  assert.equal(carrier.spending,3995);
+  assert.equal(provisionVisitor(g,p,carrier,10000),0);
+  carrier.cash=300000;
+  p.protectStores=true;
+  p.stores.food=0;
+  assert.equal(provisionVisitor(g,p,carrier,10000),0);
+  p.protectStores=false;
+  p.commerce.enabled=false;
+  assert.equal(provisionVisitor(g,p,carrier,10000),0);
+  const st=roundTrip(g).outposts.project.station;
+  assert.deepEqual([st.provisionLots,st.provisionIncome],[3,795]);
+});
+
+test('ZJ2 commercial berths keep a lean option alongside rotating specialist auctions',()=>{
+  const ids=new Set();
+  for(let day=1;day<365;day+=30){
+    const light=Yard.yardSlot('arclight-yard',day,2);
+    assert.ok(light.length && light.every(id=>designStats(SHIP_CLASSES[id].design).minCrew<=3));
+    for(const slot of [0,1])for(const id of Yard.yardSlot('arclight-yard',day,slot))ids.add(id);
+  }
+  assert.ok(ids.has('mothlight') && ids.has('garrison'));
+  assert.ok(!Yard.yardSlot('new-canaan',1,0).includes('mothlight'));
+});
+
+test('ZJ3 used-hull payroll includes the watch, vacant berths and the cost of sitting idle',async()=>{
+  const {usedWatch}=await import('../src/engine/YardComparison.js');
+  const g=newTestGame(), before=JSON.stringify(g.rng);
+  const price=230000;
+  const quote=classId=>usedWatch(g,{...g.getShipMarket()[0],classId,price});
+  const small=quote('kestrel'), carrier=quote('mothlight');
+  assert.ok(carrier.missing>small.missing && carrier.pay>small.pay);
+  assert.equal(carrier.cashLeft+carrier.extra,small.cashLeft+small.extra);
+  assert.ok(carrier.cashLeft<small.cashLeft);
+  assert.equal(JSON.stringify(g.rng),before);
+});
+
+test('ZJ4 resident water recovery carries fractions across saves and halts during pump faults',async()=>{
+  const {workDistricts}=await import('../src/engine/ColonyDistricts.js');
+  let g=gridColony(),c=g.outposts.project.colony;
+  assert.ok(g.outpostAction('colony-district','A1:recycler').ok);
+  stockedDays(g,6);
+  c.lastWaterUse=1;
+  c.waterFraction=0;
+  c.stock.water=1;
+  workDistricts(g,c,1,()=>{},false,false);
+  assert.equal(c.waterFraction,67);
+  assert.equal(c.stock.water,1);
+  g=roundTrip(g);c=g.outposts.project.colony;
+  assert.equal(c.waterFraction,67);
+  workDistricts(g,c,1,()=>{},false,false);
+  assert.equal(c.waterFraction,34);
+  assert.equal(c.stock.water,2);
+  workDistricts(g,c,1,()=>{},false,true);
+  assert.equal(c.stock.water,2);
+});
+
+test('ZJ5 governors credit packed supplies but keep a protected floor and count a dry station filter',async()=>{
+  const {supplyWatch}=await import('../src/engine/ColonyWatch.js');
+  const {depotNeeds}=await import('../src/engine/FrontierColony.js');
+  const g=gridColony(),p=g.outposts.project;
+  p.port='veil-ridge';
+  p.colony.growRoom=true;
+  p.protectStores=true;
+  p.workDays=6;
+  Object.assign(p.stores,{water:17,parts:9});
+  p.colony.localFirst=true;
+  const needs=depotNeeds(p);
+  p.incidents={local:{kind:'pump'}};
+  const broken=depotNeeds(p);
+  assert.equal(broken.water,needs.water+2);
+  assert.equal(broken.parts,needs.parts-1);
+  const gap=()=>supplyWatch(p,()=>0,14).find(x=>x.good==='water').units;
+  const prior=gap();
+  p.commerce={stock:{food:0,water:52}};
+  assert.ok(prior>gap());
+  p.stores.water=0;
+  assert.ok(gap()>=16);
+  p.colony.isolation={started:g.day};
+  p.colony.kit='housing';
+  p.colony.stock.metals=0;
+  p.stores.metals=0;
+  const metals=()=>supplyWatch(p,()=>0,14).find(x=>x.good==='metals');
+  const paused=metals();
+  assert.equal(paused.boxed,0);
+  p.colony.kit=null;
+  assert.equal(paused.units,metals().units);
+});
+
+test('ZJ6 dockside sales transfer stock and cash once and leave protected parts untouched',async()=>{
+  const {handleCargo}=await import('../src/engine/PowerIndustry.js');
+  const {loadCommerce}=await import('../src/engine/FrontierCommerce.js');
+  const g=gridColony(),p=g.outposts.project;
+  p.online=true;
+  Object.assign(p.station,{visitors:true,staff:48,integrity:100,parts:11,made:11});
+  Object.assign(p.colony,{population:16,approval:80,shortages:[],health:100,habitat:100});
+  p.commerce=loadCommerce(p,{enabled:true});
+  const a={cash:200000,spending:0,stock:20};
+  assert.ok(handleCargo(g,p,a,15000));
+  assert.deepEqual([a.stock,a.spending,p.station.parts,p.station.dockSales],[21,5530,10,1]);
+  assert.ok(handleCargo(g,p,a,15000));
+  assert.equal(a.stock,21);
+  assert.equal(roundTrip(g).outposts.project.station.dockSales,1);
+});
+
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });
 
 test('PH1 the lender needs a registered sighting, collectible collateral, and a finite budget', () => {

@@ -1,3 +1,4 @@
+import { OUTPOST_SITES } from '../data/frontierOutpost.js';
 import { ESSENTIALS, STOCK_POLICIES } from '../data/resourcePlan.js';
 import { COLONY_RULES as C } from '../data/frontierColony.js';
 import { STATION_RULES as S } from '../data/frontierStation.js';
@@ -43,6 +44,19 @@ export function outputReserve(p,good) {
   const repairs=p.station.integrity<100 ? S.repair.parts : 0;
   return S.factory.reserve+repairs+activeInputs(p).parts;
 }
+// Net daily orbital draw. Dry sites with the commissioned grow room
+// can run a filter loop while staffed and supplied with spare cartridges.
+export function orbitalUse(p) {
+  const st=p.station, c=p.colony, expansion=st?.opened ? 1 : 0;
+  const grow = (c?.growRoom || (c?.construction && c.started && !c.construction.paused))
+    && p.stores.water>10 && p.stores.parts>5 ? 1 : 0;
+  const ground = OUTPOST_SITES[p.port];
+  const recycle = !ground.water && c?.growRoom && p.protectStores && st?.staff>=24 &&
+    st.integrity>=S.minimumIntegrity && p.stores.parts>5 && p.incidents?.local?.kind!=='pump' ? 1 : 0;
+  return {food:1+expansion-grow, water:(ground.drinking??1)+expansion+grow-2*recycle,
+    weeklyParts:1+expansion+grow+recycle, recycle};
+}
+
 export function pantryTarget(p,good) {
   return batches(p)||p.protectStores?Math.max(10,exportFloor(p,good)):10;
 }

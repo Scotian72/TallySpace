@@ -171,7 +171,13 @@ export function workDistricts(s, colony, daily, note, pack, pumpDown) {
   const service = staff(colony, s.day, pumpDown);
   const { assigned } = service;
   service.releases = [];
-  let wastewater = Math.floor(colony.lastWaterUse * 0.67);
+  // One shared waste stream, even when several recyclers are staffed.
+  // Carry fractional output so a small settlement can still reclaim water.
+  const operating = colony.habitat>=R.districtMinimumHabitat &&
+    [...assigned].some(id=>D[colony.districts[id].type].reclaim);
+  const processed = operating ? colony.lastWaterUse*67 + (colony.waterFraction??0) : 0;
+  if (operating) colony.waterFraction=processed%100;
+  let wastewater = Math.floor(processed/100);
   for (const plot of PLOTS) {
     const placed = colony.districts[plot.id];
     if (!placed || ready(placed) !== s.day) continue;

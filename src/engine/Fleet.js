@@ -1794,9 +1794,9 @@ function workBrokers(s,entry,view,relief=null) {
     reportApprovals(s,entry,added);
     return;
   }
-  // Paid fallback only after the ordinary board comes up empty. Use the
-  // same funded depot inventory, crew veto and voyage plan as HQ recovery.
-  if(!ranked.length && orders.search==='civilian' && !s.getWageArrears().total){
+  // A high-paying offer can still be impossible to launch on this budget.
+  // Check the civilian desk before waiting, subject to the same owner limits.
+  if(!bookable && orders.search==='civilian' && !s.getWageArrears().total){
     const floor=Math.max(F.cashReserve,reserveBalance(s));
     const offer=replacementJob(s,entry,fundsToday(s,entry),floor,{
       id:null,civilian:true,depots:true,recovery:{until:Infinity},odds:0,minimum:0,

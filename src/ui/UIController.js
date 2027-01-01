@@ -102,7 +102,7 @@ import { WATCHES, MESS, COMPLEMENTS } from '../data/shipCompanies.js';
 import { policies,populationReview,weeklyReview } from '../engine/CivicLife.js';
 import { componentFit, hullTier, HULL_LAYOUTS, HULL_TIERS } from '../data/hullTiers.js';
 import { BOARDING_ARMOUR, BOARDING_MODES, SURGE_CELL } from '../data/boardingGear.js';
-import { fleetAcquisition, yardComparison } from '../engine/YardComparison.js';
+import { fleetAcquisition, usedWatch, yardComparison } from '../engine/YardComparison.js';
 import { assignmentCrew } from '../engine/AssignmentCrew.js';
 import { watches } from '../engine/FleetUtilization.js';
 import { millView } from '../engine/ResourceDesk.js';
@@ -3493,7 +3493,7 @@ export default class UIController {
       ${active.supplyDays>6?`<p>Governor targets ${active.supplyDays} days of cover for the crossing and handling. Inbound cargo counts toward the target. Bids still need funding.</p>`:''}
       <div class="watch-grid"><b>Stores</b><b>Orbit</b><b>Land</b><b>On way</b>
       ${rows.map(r=>`<span class="${r.shortage?'urgent':''}">${lockerIcon(r.good)}${esc(GOODS[r.good].short)}</span>
-        <span>${r.stock}<small>${days(r.dock)}</small></span>
+        <span>${r.stock}<small>${days(r.dock)}${r.boxed?' · +'+r.boxed+' boxed':''}</small></span>
         <span>${r.local}<small>${days(r.home)}</small></span>
         <span>${r.incoming}${r.shortage?'<small class="urgent">Low</small>':''}</span>`).join('')}
       <span class="${fuel<=reserve?'urgent':''}">${lockerIcon('fuel')}Fuel</span>
@@ -3670,6 +3670,9 @@ export default class UIController {
         <p>Visiting carriers · ${station.visits??0} services · ${money(station.visitIncome??0)} earned</p>
         <p class="subtext">Each visit uses two finished parts. Keep the workshop online with 36 staff and 55% integrity. Powers with standing 45 or higher can pay for service when they win work.</p>
         ${active.colony?.opened?`<p>Cargo handling · ${station.handled??0} jobs · ${money(station.handlingIncome??0)} earned</p>
+        <p>Visitor provisions · ${station.provisionLots??0} food and water pairs · ${money(station.provisionIncome??0)} earned</p>
+        <p>Dockside spares · ${station.dockSales??0} sold to cargo customers</p>
+        <small>Open carrier services and the regional supply agreement to sell up to six surplus pairs per paid call. A cargo customer can also buy two spare parts above reserves. Only packed exports above protected stores can be sold.</small>
         <small>Carriers with 35+ standing can spend 32% of a winning order here. Open docking needs 24 staff, 55% integrity, 60% health, 65% habitat, 50% approval and no shortages or blockade. Up to one load per two residents and four staff, ten per 28 days.</small>`:''}
         ${control('station-visitors',station.visitors?'Close carrier services':'Open carrier services')}
         <p>Station integrity ${station.integrity}% · ${station.parts}/${station.factory.output} finished parts · ${station.made} made · ${station.sold} sold by fleet for ${money(station.income)}</p>
@@ -3724,7 +3727,7 @@ export default class UIController {
     return `<section class="contact-dispatch" aria-label="Surface colony">
       <h3>${esc(active.name)} surface colony</h3>
       ${colonyHorizon(active.name, colony)}
-      ${colony.growRoom ? '<p class="subtext">Orbital grow room installed. With spare water and parts, the station grows one daily ration.</p>' : ''}
+      ${colony.growRoom ? `<p class="subtext">Station draw · ${colony.orbitalUse.food} food and ${colony.orbitalUse.water} water per day · ${colony.orbitalUse.weeklyParts} parts per week. ${profile.melt ? 'Spare water and parts feed the grow room.' : 'Dry-site filtration '+(colony.orbitalUse.recycle?'active':'offline')+' · save two water a day for one weekly part. Protect stores, keep 24 workers, healthy pumps, working docks and six spare parts.'}</p>` : ''}
       ${colony.permit ? `<p class="subtext">Orbital demonstration ${colony.permit.operatingDays}/${colony.permit.target} operating days. ${colony.permit.blocker ? esc(colony.permit.blocker) : 'Settlement clearance is available.'}</p>` : ''}
       ${colony.opened ? `<p>${colony.population}/${colony.capacity} residents · Health ${colony.health}% · Habitat ${colony.habitat}%</p>
         <div id="resident-review" tabindex="-1" class="watch-bids"><strong class="${migration.atRisk?'bad':''}">${stamp('crew')}Resident review · day ${migration.next}</strong>
@@ -4584,6 +4587,7 @@ export default class UIController {
       const cls = SHIP_CLASSES[l.classId];
       const stats = designStats(cls.design);
       const q = s.quoteShip({ price: l.price, maxCrew: stats.maxCrew });
+      const watch = usedWatch(s,l);
       const clearance = hullClearance(s, cls.design);
       return `<li class="yard-card">
         ${shipProfile(cls.design, { condition: l.condition, label: l.name, seed: l.name })}
@@ -4592,12 +4596,14 @@ export default class UIController {
         <p>${esc(cls.blurb)}</p>
         ${l.quirks.length ? `<div class="tags">${l.quirks.map((qk) => `<span class="tag">${esc(qk)}</span>`).join('')}</div>` : ''}
         ${this.statLine(stats, cls.design)}
+        <p class="${watch.cashLeft<0 || watch.missing ? 'warning' : 'subtext'}">Fleet purchase · ${money(watch.pay)}/day estimated payroll · ${watch.missing ? watch.missing+' named berths still vacant' : 'local roster available'}<br>
+        ${money(watch.cashLeft)} left after cash purchase, known bills, signing and ${watch.days} days at berth. Vacancies use estimated pay. Excludes charter, repairs and voyages.</p>
         ${clearance ? `<p class="warning">${esc(clearance)}</p>` : this.dealHtml(q, { action: 'buy-ship', arg: l.id }) +
           this.fleetDealHtml(s.quoteFleetShip({ price: l.price }), { action: 'fleet-buy', arg: l.id })}
       </li>`;
     }).join('');
     const market = `<div class="panel" id="used-hulls" tabindex="-1">
-      <div class="panel-head"><h2>Used ships</h2><span class="subtext">${atYard ? 'New stock every 30 days.' : 'Dock at a shipyard to see what\'s for sale.'}</span></div>
+      <div class="panel-head"><h2>Used ships</h2><span class="subtext">${atYard ? 'New stock every 30 days. Arclight rotates capital listings. One slot always offers a small trader.' : 'Dock at a shipyard to see what\'s for sale.'}</span></div>
       ${listings ? `<ul class="yard-list">${listings}</ul>` : `<p class="subtext">${atYard ? 'Nothing for sale right now.' : 'Each yard keeps its own listings.'}</p>`}
     </div>`;
 
