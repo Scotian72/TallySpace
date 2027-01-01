@@ -1,3 +1,4 @@
+import { peoples, localPeople } from '../data/peoples.js';
 import { COMPANY_BY_ID, COMPANIES, COMPANY_TIERS } from '../data/companies.js';
 import { GATES, REGIONS } from '../data/regions.js';
 import { CARRIER_RULES, DEMAND_ROUTES } from '../data/demand.js';
@@ -81,11 +82,32 @@ export function investigationPanel(s, { inOffice = false, archive = false } = {}
 
 const list = (heading, entries) => entries.length ? `<section><h4>${heading}</h4><ul>${entries.map((item) => `<li>${item}</li>`).join('')}</ul></section>` : '';
 
+export function populationLink(region){
+  const id=localPeople(region);
+  return id?profileLink('species',id,peoples[id].name+' · local recruitment'):'';
+}
+
+function peopleProfile(s,p){
+  const living=p.regions.length>0;
+  const places=p.regions.filter(id=>chartKnown(s,id));
+  const portrait=p.id==='whalom'?icon('star'):avatar({name:p.example,species:p.id,
+    identity:p.id==='robot'?'Android':undefined,rolePreference:'command',morale:80},96);
+  return `<article class="people-record">
+    <div class="people-id">${portrait}<div><small>${p.form}</small><h3>${p.name}</h3>
+    <span>${p.id==='whalom'?'Archive':p.id==='robot'?'Contact':'Example name'} · ${p.example}</span></div></div>
+    <p>${p.history}</p>
+    <h4>${p.id==='whalom'?'Status':'Aboard ship'}</h4><p>${p.work}</p>
+    ${living?`<h4>Recruitment · ${places.length} of ${p.regions.length} regions charted</h4>
+      <p class="subtext">Local applicants are more common here. Port authorities and employers vary.</p>
+      <div class="controls">${places.map(id=>profileLink('region',id,REGIONS[id].name)).join('')}</div>`:''}
+  </article>`;
+}
+
 function regionProfile(s, region, companies, factions) {
   const stops = systemsIn(region.id);
   const powers = [...new Set(stops.map(({ id }) => s.factionOf(id)))].map((id) => factions.find((f) => f.id === id)).filter(Boolean);
   const gates = GATES.filter((gate) => gateOnChart(s, gate) && [gate.a, gate.b].some((id) => systemById[id].region === region.id));
-  return `<h3>${icon('star')} ${esc(region.name)}</h3><p>${esc(region.description)}</p>
+  return `<h3>${icon('star')} ${esc(region.name)}</h3><p>${esc(region.description)}</p>${populationLink(region.id)}
     <p class="subtext">${stops.filter(({ wild }) => !wild).length} ports · ${stops.filter(({ yard }) => yard).length} shipyards · Threat and port services from the chart</p>
     <button type="button" class="link-btn" data-action="map-region" data-arg="${esc(region.id)}">Open sector chart</button>
     <div class="intel-columns">
@@ -154,7 +176,7 @@ export function profilesPanel(s, selection) {
   const factions = s.getFactionView();
   const regions = Object.values(REGIONS).filter(({ id }) => chartKnown(s, id));
   const companies = COMPANIES.filter(({ home }) => chartKnown(s, systemById[home].region));
-  const groups = [['region', 'Regions', regions], ['faction', 'Factions', factions], ['company', 'Companies', companies]];
+  const groups = [['species','Species',Object.entries(peoples).map(([id,p])=>({id,...p}))],['region', 'Regions', regions], ['faction', 'Factions', factions], ['company', 'Companies', companies]];
   const [kind, id] = String(selection ?? '').split('|');
   const group = groups.find(([key]) => key === kind);
   const selected = group?.[2].find((row) => row.id === id) ?? REGIONS[s.region];
@@ -163,7 +185,8 @@ export function profilesPanel(s, selection) {
     `<option value="${key}|${esc(row.id)}" ${key === type && row.id === selected.id ? 'selected' : ''}>${esc(row.name)}</option>`).join('')}</optgroup>`).join('');
   return `<section class="panel intel-profiles" id="intel-profiles" aria-labelledby="intel-heading" tabindex="-1">
     <div class="panel-head"><h2 id="intel-heading">Intelligence profiles</h2><label>Profile <select data-action="intel-profile-select">${options}</select></label></div>
-    ${type === 'company' ? companyProfile(s, COMPANY_BY_ID[selected.id], factions)
+    <nav class="controls people-index" aria-label="Species records">${Object.entries(peoples).map(([key,p])=>profileLink('species',key,p.name)).join('')}</nav>
+    ${type==='species'?peopleProfile(s,selected):type === 'company' ? companyProfile(s, COMPANY_BY_ID[selected.id], factions)
       : type === 'faction' ? factionProfile(s, selected, companies) : regionProfile(s, selected, companies, factions)}
   </section>`;
 }

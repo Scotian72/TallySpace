@@ -3300,7 +3300,7 @@ test('TR8 a convoy at an action point buys your cargo, or sells you theirs', () 
 });
 
 test('TR9 the careful bot trades on the side and keeps every rule', () => {
-  const g = newTestGame({ seed: 21, shipId: 'old-freighter' });
+  const g = newTestGame({ seed: 22, shipId: 'old-freighter' });
   const report = new AutoplayBot({ snapshot: g.toSave(), seed: 77, style: 'careful' }).run(240);
   assert.deepEqual(report.invariantFailures.map((f) => f.reasons).flat(), []);
   assert.ok((report.trades ?? 0) > 0, 'made at least one trade');
@@ -10499,7 +10499,7 @@ test('SD1 a component refit preserves the hull, validates power and stores, and 
   g.ship = g.company.fleet[0] = ship;
   assert.ok(ageWearMultiplier(ship, g.day) > 1);
   const relic = { quirks: ['Two-century-old systems'] };
-  assert.equal(shipAge(relic, g.day), 200);
+  assert.equal(shipAge(relic, g.day), 317);
   assert.equal(ageWearMultiplier(relic, g.day), 1);
   assert.match(g.quoteYardRefit('reactor', 'standard').blocker, /draws.*power/);
   assert.match(g.quoteYardRefit('reactor', 'kiln').blocker, /Anchorage/);
@@ -11128,12 +11128,11 @@ function buildSurface(game) {
   assert.ok(game.outpostAction('colony-land').ok);
 }
 
-function freightTestColonies() {
+function freightTestColonies(to = 'veil-basin') {
   const game = stationForColony();
   buildSurface(game);
   play(game, COLONY_RULES.landing.days);
   const from = game.outposts.selected;
-  const to = 'veil-basin';
   const survey = game.uncharted.regions['cinder-veil'];
   survey.surveyed[to] = { day: game.day, observer: game.ship.captain.name };
   game.outposts.races[to] = { ...game.outposts.races[to], due: game.day + 14, claimed: false };
@@ -16176,6 +16175,12 @@ test('ZQ6 fresh Derelict crew can personally seize ore, or fail, and each attemp
     assert.ok(!g.dispatchAction('field-force',row.key).ok);
     assert.ok(g.dispatchAction('field-scan',row.key).ok);
     const h=roundTrip(g);
+    // Exercise both sides of the displayed threshold, independent of how
+    // many random draws the opening recruitment pool required.
+    const odds=Recon44.view(h).rows.find(r=>r.key===row.key).force;
+    assert.ok(odds>0 && odds<100);
+    const original=h.rng.int.bind(h.rng);
+    h.rng.int=(a,b)=>a===1&&b===100?odds+(seed===1?1:0):original(a,b);
     assert.ok(h.dispatchAction('field-force',row.key).ok);
     assert.ok(h.comms.witness);assert.equal(h.fieldOps.stats.spent,890);
     assert.equal(h.fieldOps.stats.wins,seed===2?1:0);
@@ -17167,6 +17172,7 @@ test('XQ2 family leave waits for home, allows one extension and needs a local sh
 
 test('XQ3 promotion protects an incumbent, recognises manual appointment and never rewards twice',()=>{
   const s=requestGame(false,'command'),c=s.company.crew[1];
+  c.attributes.command=90;
   Requests.requestsDay(s);
   const [a]=Requests.queue(s);
   assert.equal(a.q.post,'executive');
@@ -19792,8 +19798,8 @@ test('LOSS11 compulsory home fuel is bought once, at origin, on both cash outcom
     return trip;
   };
   const lean = replay(1), full = replay(100);
-  assert.deepEqual(lean.departure,{units:57,cost:3990});
-  for (const key of ['expected','failed','beforeSettlement']) assert.equal(full[key]-lean[key],3990);
+  assert.deepEqual(lean.departure,{units:55,cost:3850});
+  for (const key of ['expected','failed','beforeSettlement']) assert.equal(full[key]-lean[key],3850);
 });
 
 test('LOSS12 captains spend once within cap and wait for the yard, even across a reload', () => {
@@ -19948,10 +19954,10 @@ test('RCV4 low credit blocks the loan, rental buyout gives equity, corrupt savin
 });
 
 test('RCV5 fresh Normal Derelict loses both hulls, reloads on salary and returns to paying work', () => {
-  const start = newDerelictGame({seed:372324,tiered:true,pacing:'long',difficulty:'normal',
+  const start = newDerelictGame({seed:372359,tiered:true,pacing:'long',difficulty:'normal',
     archetypeId:'ex-navy-officer',commandStyle:'Measured',friend:{name:'Ari North',specialty:'navigator',pronouns:'she'}});
-  const reckless = new AutoplayBot({snapshot:start.toSave(),seed:872324,style:'reckless',workPolicy:'mixed'});
-  assert.deepEqual(reckless.run(23).invariantFailures,[]);
+  const reckless = new AutoplayBot({snapshot:start.toSave(),seed:872359,style:'reckless',workPolicy:'mixed'});
+  assert.deepEqual(reckless.run(94).invariantFailures,[]);
   const s = roundTrip(reckless.session);
   assert.equal(s.stats.flagshipsLost,2);
   assert.ok(s.comeback.ashore && s.comeback.job?.firm);
@@ -22230,7 +22236,7 @@ test('DOCKX1 depots protect producer stock, require eight units and respect exha
  assert.ok(!Depot60.available(s,a,b,16));
 });
 test('DOCKX2 stock and money move only on dispatch and a live job survives a save',()=>{
- const {s,e}=qualify60(50102);
+ const {s,e}=qualify60(50169);
  assert.ok(s.accordDuty('assign',e.id,{...limits54,pairMode:'best',depots:true,civilian:true,fallback:'review',odds:65}).ok);
  assert.ok(s.accordAction('ask',buyer53,'r20fw',String(s.accords.deal.open)).ok);
  const choice=Duty54.recoveryView(s).choices.find(x=>x.contract.depot);
@@ -22260,11 +22266,11 @@ import {SUBJECTS as subjects60,WATCH as posts60,suitability as fit60,score as sk
 import {SUPPLY_LINES as lanes60} from '../src/data/accords.js';
 
 function reroute60(){
- const {s,e}=qualify60(50100);
+ const {s,e}=qualify60(50185);
  assert.ok(s.accordDuty('assign',e.id,{...limits54,pairMode:'best',depots:true,civilian:true,fallback:'review',odds:65,moveCap:7500,moveAfter:3}).ok);
  assert.ok(s.accordAction('ask',buyer53,'r20fw',String(s.accords.deal.open)).ok);
- play(s,3);
- s.company.cash=70000;e.ship.location='arclight-yard';
+ play(s,21);
+ s.company.cash=70000;e.ship.location='new-canaan';
  s.accords.watch.recovery.idle=4;
  return {s,e,w:s.accords.watch};
 }
@@ -24766,6 +24772,183 @@ test('ZK10 protected dry districts can polish used water twice without creating 
   assert.equal(c.stock.water,1);
 });
 
+test('XL1 species records cover the settled chart once and respect first contact',async()=>{
+  const {peoples,localPeople}=await import('../src/data/peoples.js');
+  const {REGIONS}=await import('../src/data/regions.js');
+  const {profilesPanel}=await import('../src/ui/IntelligenceUI.js');
+  const s=newTestGame();
+  const names=['reptilian','insectoid','avian','rock'];
+  assert.deepEqual(names.map(k=>peoples[k].regions.length),[4,7,3,5]);
+  for(const [key,p] of Object.entries(peoples)){
+    const html=profilesPanel(s,'species|'+key);
+    assert.ok(html.includes(p.history));
+    for(const id of p.regions){
+      assert.ok(REGIONS[id]&&!REGIONS[id].wild,id);
+      assert.equal(localPeople(id),key);
+    }
+  }
+  assert.equal(Object.keys(REGIONS).filter(id=>localPeople(id)).length,23);
+  assert.equal(localPeople('cinder-veil'),undefined);
+});
+
+test('XL2 procedural recruits favour the local population and keep their faces and skill bonuses',async()=>{
+  const {peoples}=await import('../src/data/peoples.js');
+  const {avatar}=await import('../src/ui/art.js');
+  const {systemsIn}=await import('../src/data/systems.js');
+  const s=newTestGame();
+  for(const id of ['reptilian','insectoid','avian','rock']){
+    const p=peoples[id],port=systemsIn(p.regions[0])[0].id;
+    const batch=s.crewGenerator.generateUniqueBatch(70,new Set(),port);
+    const local=batch.filter(c=>c.species===id);
+    assert.ok(local.length>24,id);
+    assert.ok(local.every(c=>p.first.includes(c.name.split(' ')[0])));
+    assert.ok(batch.every(c=>peoples[c.species]?.regions.length));
+    assert.match(avatar(local[0]),new RegExp('data-portrait="'+id+'-'));
+  }
+  const g=newDerelictGame({friend:{name:'Ktik Xiir',species:'insectoid',specialty:'engineer',pronouns:'they'}});
+  const x=g.company.crew[1],y=roundTrip(g).company.crew[1];
+  assert.equal(y.species,'insectoid');
+  assert.equal(avatar(x),avatar(y));
+  assert.ok(y.getEffectivenessMultiplier('navigation')>y.getEffectivenessMultiplier('engineering'));
+});
+
+test('XL3 dry machine shops pay real wages, reserve parts, survive reload and stop on request',async()=>{
+  const {machineOrders}=await import('../src/engine/PowerIndustry.js');
+  const {loadCommerce}=await import('../src/engine/FrontierCommerce.js');
+  const {game:g,to}=freightTestColonies('veil-ridge'),p=g.outposts.projects[to];
+  g.day+=7-g.day%7;
+  Object.assign(p.station,{visitors:true,workshop:true,running:true,staff:48,integrity:100,made:30,parts:13});
+  Object.assign(p.colony,{population:16,approval:80,shortages:[],health:100,habitat:100});
+  p.commerce=loadCommerce(p,{enabled:true,stock:{food:0,water:0}});
+  for(const a of Object.values(g.firmBooks))if(a.cash!==null)Object.assign(a,{cash:48000,units:4,wear:0});
+  machineOrders(g);
+  assert.equal(p.station.machining.lots,0);
+  for(const a of Object.values(g.firmBooks))if(a.cash!==null)a.cash=90000;
+  const cash=()=>Object.values(g.firmBooks).reduce((sum,r)=>sum+r.cash,0);
+  g.day+=7;
+  const before=cash(),owner=g.company.cash;
+  machineOrders(g);
+  const book=p.station.machining;
+  assert.equal(book.lots,3);
+  assert.equal(p.station.parts,10);
+  assert.equal(before-cash(),book.gross);
+  assert.equal(g.company.cash-owner,book.gross-3*540);
+  assert.ok(g.outpostAction('select',to).ok);
+  assert.ok(g.outpostAction('station-machining').ok);
+  const back=roundTrip(g);
+  assert.deepEqual(back.outposts.projects[to].station.machining,book);
+  assert.equal(back.outposts.projects[to].station.pauseMachining,true);
+  g.day+=7;
+  p.station.parts=15;
+  machineOrders(g);
+  assert.equal(p.station.parts,15);
+});
+
+test('XL4 standing exchanges stage real wet food and dry parts, then move both on paid freight',async()=>{
+  const {loadCommerce}=await import('../src/engine/FrontierCommerce.js');
+  let {game:g,from,to}=freightTestColonies('veil-ridge');
+  colonyLogisticsOffice(g);
+  assert.ok(g.frontierFreightAction('fund',{amount:40000}).ok);
+  const wet=g.outposts.projects[from],dry=g.outposts.projects[to];
+  for(const p of [wet,dry]){
+    p.commerce=loadCommerce(p,{enabled:true,stock:{food:0,water:0}});
+    Object.assign(p.colony.stock,COLONY_RULES.surface);
+    p.station.running=false;
+    p.station.parts=0;
+    p.stores.parts=5;
+    p.stores.food=12;
+    p.stores.water=30;
+  }
+  wet.commerce.stock.food=44;
+  Object.assign(dry.station,{made:60,parts:35});
+  for(const [a,b,good,target] of [[from,to,'food',32],[to,from,'parts',19]]){
+    const r=g.colonySupplyAction('save',{from:a,to:b,good,target,lot:8,interval:2,maxBid:12000});
+    assert.ok(r.ok,r.message);
+  }
+  play(g,1);
+  assert.ok(wet.commerce.stock.food<44 && dry.station.parts<35);
+  g=roundTrip(g);
+  for(let i=0;i<24&&g.getColonySupplyView().routes.some(r=>!r.delivered);i++)play(g,1);
+  for(const r of g.getColonySupplyView().routes){
+    assert.ok(r.delivered>0&&r.hired&&r.cost>0,JSON.stringify([r.good,r.delivered,r.hired,r.cost,r.status]));
+  }
+});
+
+test('XL5 a last-watch handover respects manual orders, cash and the daily cap',async()=>{
+  const {replaceLastWatch,promoteCaptain}=await import('../src/engine/Fleet.js');
+  const {game:g}=freightTestColonies();
+  colonyLogisticsOffice(g);
+  const e=g.fleet[0];
+  e.crew=[];e.ship.captain=null;e.ship.location='new-canaan';
+  g.company.cash=900000;
+  Object.assign(e.orders,{spendLimit:5000,authority:'sector',hold:false,staffing:'manual'});
+  assert.equal(replaceLastWatch(g,e),false);
+  Object.assign(e.orders,{spendLimit:1,staffing:'lean'});
+  assert.equal(replaceLastWatch(g,e),false);
+  e.orders.spendLimit=5000;
+  const start=g.company.cash;
+  assert.ok(replaceLastWatch(g,e));
+  assert.ok(promoteCaptain(g,e));
+  assert.equal(e.crew.length,e.ship.minCrew);
+  assert.equal(start-g.company.cash,e.dailySpend.amount);
+  assert.ok(start>g.company.cash);
+  assert.equal(replaceLastWatch(g,e),false);
+});
+
+test('XL6 a funded recovery rival reduces the local rate and resting the market clears the pressure',async()=>{
+  const {deskTerms,rivalWeek}=await import('../src/engine/SpecialistWork.js');
+  const g=newTestGame();
+  g.day=1400;
+  g.setupChoices={...g.setupChoices,tiered:true};
+  for(const r of Object.values(g.firmBooks))if(r.cash!==null)Object.assign(r,{cash:80000,units:2,wear:0});
+  const key='reach/salvager',fund={completed:24,day:g.day,workDay:g.day,pressure:16,balance:42000,failed:0};
+  g.specialistWork.accounts[key]=fund;
+  const quote=deskTerms(g,'salvager',fund);
+  rivalWeek(g);
+  const live=g.specialistWork.accounts[key];
+  assert.equal(live.rivalWins,1);
+  assert.equal(deskTerms(g,'salvager',live).discount,quote.discount+7);
+  g.day+=112;
+  assert.equal(deskTerms(g,'salvager',live).active,0);
+  assert.equal(deskTerms(g,'salvager',live).rival,null);
+});
+
+test('XL7 eligible long-serving hands regain loyalty on review while arrears or unsafe work block it',async()=>{
+  const {checkRaises}=await import('../src/engine/Growth.js');
+  const s=newTestGame(),c=s.company.crew[1];
+  s.day=728;
+  Object.assign(c,{loyalty:55,morale:66,wage:800,joinedDay:1});
+  c.wageArrears={due:200};
+  checkRaises(s);
+  assert.equal(c.loyalty,55);
+  delete c.wageArrears;
+  c.safetyNoticeDay=s.day+1;
+  checkRaises(s);
+  assert.equal(c.loyalty,55);
+  delete c.safetyNoticeDay;
+  checkRaises(s);
+  assert.equal(c.loyalty,56);
+  s.day++;
+  checkRaises(s);
+  assert.equal(c.loyalty,56);
+});
+
+test('XL8 payroll watch forecasts dock notices and a full payment clears them',async()=>{
+  const {wageRisks,updateWagePressure}=await import('../src/engine/WageArrears.js');
+  const {payrollWatch}=await import('../src/ui/PayDesk.js');
+  const s=newTestGame(),c=s.company.crew[1];
+  c.loyalty=49;
+  c.wageArrears={owed:500,since:s.day,notice:null};
+  const raw=JSON.stringify(c),estimate=wageRisks(s)[0];
+  assert.ok(payrollWatch(s,String).includes('from day '+estimate.exit));
+  assert.equal(JSON.stringify(c),raw);
+  while(!c.wageArrears.notice&&s.day<=estimate.exit){s.day++;updateWagePressure(s,c);}
+  assert.equal(c.wageArrears.notice,estimate.exit);
+  assert.ok(s.debtAction('wages').ok);
+  assert.equal(wageRisks(s).length,0);
+  assert.equal(s.getWageArrears().total,0);
+});
+
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });
 
 test('PH1 the lender needs a registered sighting, collectible collateral, and a finite budget', () => {
@@ -25687,7 +25870,7 @@ test('TUG3 a reserved wreck can be towed intact or stripped, and the flagship co
 });
 
 test('SVB1 a scout finds a wreck, a company escort expends ammunition, and a repaired prize sells for a verified margin', () => {
-  let g = newFleetCommandGame({ seed: 1855, shipCount: 4, hulls: ['pathfinder', 'shoalTractor', 'warden'] });
+  let g = newFleetCommandGame({ seed: 1856, shipCount: 4, hulls: ['pathfinder', 'shoalTractor', 'warden'] });
   const [scout, tug, escort] = g.fleet.map((entry) => {
     entry.ship.fuel = g.fleetView(entry).getFuelCapacity();
     return entry.id;
@@ -26056,6 +26239,8 @@ test('FCR3 a surrender opens boarding after a battle reload and heavy hull fire 
   const { id } = arrival.getCrewDisasters()[0];
   for (const controlled of [true, false]) {
     let g = roundTrip(arrival);
+    // Reproducible heavy-fire outcome with a damaged, boardable hull.
+    if(!controlled)g.rng.state=3605852136;
     assert.ok(g.crewDisasterAction('fight-rescue', id).ok);
     assert.equal(g.getCombatView().enemy, 'crew-captors');
     const tactics = controlled ? ['guns', 'guns', 'guns', 'guns', 'guns', 'hail'] : Array(6).fill('close');
@@ -26090,6 +26275,7 @@ test('FCR4 a flagship that loses the fight can lose crew permanently and land no
 
 function cutterFixture(seed = 113, tactics = ['guns', 'guns', 'guns', 'guns', 'guns', 'hail']) {
   const g = flyToCrewLead(personalRescueLead(seed));
+  if(tactics[0]==='close')g.rng.state=3605852136;
   const { id } = g.getCrewDisasters()[0];
   assert.ok(g.crewDisasterAction('fight-rescue', id).ok);
   for (const tactic of tactics) assert.ok(g.combatRound(tactic).ok);

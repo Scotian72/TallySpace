@@ -1,4 +1,7 @@
+import { peoples } from './peoples.js';
 export const species = {
+  insectoid: { key:'insectoid',name:peoples.insectoid.name,code:'X',
+    modifiers:{fatigueRecovery:.2,flexibleRoles:.35,environmentSensitivity:.2} },
   human: {
     key: 'human',
     name: 'Human',
@@ -13,7 +16,7 @@ export const species = {
   },
   reptilian: {
     key: 'reptilian',
-    name: 'Reptilian',
+    name: peoples.reptilian.name,
     code: 'R',
     modifiers: { moraleStability: 0.25, performanceConsistency: 0.2, conflictChance: 0.05 }
   },
@@ -25,17 +28,17 @@ export const species = {
   },
   avian: {
     key: 'avian',
-    name: 'Avian',
+    name: peoples.avian.name,
     code: 'V',
     modifiers: { navigationBonus: 0.2, fatigueRate: 0.2, fatigueMoraleImpact: 0.2 }
   },
   rock: {
     key: 'rock',
-    name: 'Rock-Based',
+    name: peoples.rock.name,
     code: 'K',
     modifiers: { durability: 0.35, fatigueRate: -0.25, damageControl: 0.25, fatigueMoraleImpact: -0.2 }
   }
 };
 
-export const speciesKeys = Object.keys(species);
+export const speciesKeys = Object.keys(species).filter(k=>peoples[k]);
 export const speciesLegend = speciesKeys.map((key) => `${species[key].code} = ${species[key].name}`);

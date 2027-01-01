@@ -768,6 +768,7 @@ function advanceProject(s, project) {
   Accounts.trackUpkeep(project, s.day);
   const caps = targets(project);
   Commerce.feedStationReserve(project, caps);
+  Commerce.stageExchange(s,project,caps);
   Station.advanceStation(s, project, siteAt(project.port).rivals, (line) => note(s, project, line));
   if ((s.day - project.opened) % R.cycle === 0) {
     const upkeep = Station.stationUpkeep(project);

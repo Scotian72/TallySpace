@@ -1,5 +1,7 @@
 import { serviceExperience } from './CrewCareer.js';
-import { outputReserve, boxedSurplus, pantryTarget } from './ResourcePlan.js';
+import { outputReserve, boxedSurplus, pantryTarget, exportFloor } from './ResourcePlan.js';
+import { OUTPOST_SITES } from '../data/frontierOutpost.js';
+import { COLONY_RULES } from '../data/frontierColony.js';
 import { FRONTIER_COMMERCE as R } from '../data/frontierCommerce.js';
 import { STATION_RULES } from '../data/frontierStation.js';
 import { systemById } from '../data/systems.js';
@@ -21,7 +23,7 @@ export function loadCommerce(project, raw) {
   if (!project.colony?.opened || !raw) return null;
   const sold = Object.fromEntries(goods.map((good) => [good, bounded(raw.sold?.[good], R.lines[good].demand)]));
   const { made, parts, manual } = project.station;
-  const produced = Math.max(0, made - parts - manual - project.station.sold - (project.station.dockSales ?? 0));
+  const produced = Math.max(0, made - parts - manual - project.station.sold - (project.station.dockSales ?? 0) - (project.station.machining?.lots ?? 0));
   const fitted = bounded(raw.fitted, Math.min(produced, bounded(raw.sold?.parts, produced)));
   sold.parts = bounded(raw.sold?.parts, Math.min(produced, R.lines.parts.demand + fitted));
   const stock = Object.fromEntries(['food', 'water'].map((good) => [good, bounded(raw.stock?.[good], R.lines[good].storage)]));
@@ -182,6 +184,24 @@ export function commerceView(project, depot) {
 
 export function commerceParts(project) {
   return (project.commerce?.sold.parts ?? 0) + reserved(project, 'parts');
+}
+
+// Fill the ordinary freight warehouse before selling surplus locally. The
+// actual trip still needs a ship, an award and the destination's budget.
+export function stageExchange(s,p,caps){
+  if(!s.companyHq.active||!p.colony?.opened||!p.commerce?.enabled||!p.online)return;
+  const wet=!!OUTPOST_SITES[p.port].water;
+  for(const route of s.colonySupply.routes){
+    const {good,from,to,lot}=route;
+    if(route.paused||from!==p.port||!s.outposts.projects[to]?.colony?.opened||
+        wet===!!OUTPOST_SITES[to].water||!(wet?['food','water']:['parts']).includes(good))continue;
+    const incoming=Object.values(p.orders).reduce((n,o)=>n+o.manifest[good],inboundTender(p,good));
+    const floor=Math.max(exportFloor(p,good),COLONY_RULES.orbitReserve[good]??0);
+    const stock=wet?p.commerce.stock:p.station;
+    const available=wet?boxedSurplus(p,good):stock.parts-Math.max(R.factoryReserve,outputReserve(p,good));
+    const units=Math.min(available,Math.min(caps[good]-incoming,floor+lot)-p.stores[good]);
+    if(units>0){stock[good]-=units;p.stores[good]+=units;}
+  }
 }
 
 export function feedStationReserve(project, caps) {

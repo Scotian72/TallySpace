@@ -1355,6 +1355,7 @@ function fleetDay(s, entry, wasUnderway,desk) {
 function crewDay(s, entry, mods, docked, alongsidePort) {
   const { ship } = entry;
   const { rng } = s;
+  const previousWatch=entry.crew.length;
   const healRate = modValue(mods, 'healMult');
   entry.crew = entry.crew.filter((c) => {
     const personal = personalEffects(c);
@@ -1382,6 +1383,7 @@ function crewDay(s, entry, mods, docked, alongsidePort) {
     }
     return true;
   });
+  if(previousWatch && !entry.crew.length && docked && alongsidePort) replaceLastWatch(s,entry);
   if (entry.successor && !entry.crew.some((person) => person.name === entry.successor)) entry.successor = null;
   if (entry.orders.trainee && !entry.crew.some((person) => person.name === entry.orders.trainee)) entry.orders.trainee = null;
   if (!ship.captain || !entry.crew.includes(ship.captain)) {
@@ -1389,6 +1391,33 @@ function crewDay(s, entry, mods, docked, alongsidePort) {
     if (next) report(s, entry, `${next.name} takes command.`);
   }
   ship.crewCount = entry.crew.length;
+}
+
+// Only an actual last departure authorizes this handover. A hull purchased
+// empty, held for sale, stripped by the owner or wrecked never triggers it.
+export function replaceLastWatch(s,entry){
+  const {orders:o,ship}=entry;
+  if(entry.crew.length||!s.companyHq.active||o.hold||o.staffing==='manual'||o.authority==='approval'||
+    !o.spendLimit||entry.holdUntil>s.day||ship.laidUp||ship.yardWork||ship.travelPlan||ship.activeContract||
+    ship.salvageDisabled||ship.integrity<35||!ship.minCrew||ship.minCrew>ship.maxCrew||
+    systemById[ship.location].wild||Debt.impoundBlocker(s,entry.id,ship)||s.getWageArrears().total)return false;
+  const {archetypes,traits}=s.crewGenerator;
+  const gen=new CrewGenerator({rng:cargoRng(s,entry,'handover/'+s.day),archetypes,traits});
+  const candidates=gen.generateUniqueBatch(ship.minCrew+2,reservedNames(s),ship.location);
+  const team=candidates.sort((a,b)=>b.effectiveSkill('command')-a.effectiveSkill('command')).slice(0,ship.minCrew);
+  const pay=team.reduce((n,c)=>n+dailyPay(s,c,ship,entry.id),0);
+  const cash=s.company.cash-Math.max(F.cashReserve,reserveBalance(s));
+  if(team.length!==ship.minCrew||pay>fundsToday(s,entry)||cash<Math.max(recruitmentCash(s,pay),pay*29))return false;
+  operatingSpend(s,entry,pay,'otherExpense');
+  for(const c of team){
+    entry.crew.push(c);
+    Characters.onHired(s,c,{port:ship.location});
+    CrewCareer.recordPosting(s,c,ship,'HQ handover at '+systemById[ship.location].short);
+    s.stats.hires++;
+  }
+  ship.crewCount=team.length;
+  report(s,entry,'HQ signed a replacement watch of '+team.length+' for '+formatTallies(pay)+' after the last departure.');
+  return true;
 }
 
 export function repairPlan(s, entry, view = fleetView(s, entry), workshop = false) {
@@ -1513,7 +1542,8 @@ function portDay(s, entry, view,desk) {
     }
   }
 
-  const plan = repairPlan(s, entry, view);
+  // An empty hull still pays berth fees. Nobody aboard can sign yard orders.
+  const plan = ship.captain ? repairPlan(s, entry, view) : null;
   if (plan?.points) {
     scheduleRepairs(ship, s.day, plan.points, plan.keys);
     operatingSpend(s, entry, plan.cost, 'repair');

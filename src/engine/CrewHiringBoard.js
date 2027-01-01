@@ -61,7 +61,7 @@ export function carrierStaffReleased(s, route, key, tier, change) {
   for (let i = 0; i < candidateCount(tier, change); i++) {
     const role = (start + i) % positions.length;
     const position = positions[role];
-    const person = generator.generateCandidate([position.archetype]);
+    const person = generator.generateCandidate([position.archetype],employer.home);
     const name = person.name;
     let suffix = 2;
     while (names.has(person.name.normalize('NFC').toLowerCase())) person.name = name + ' ' + suffix++;

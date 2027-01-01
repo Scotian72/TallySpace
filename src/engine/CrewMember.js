@@ -20,6 +20,7 @@ export function careerExperience(person) {
 }
 
 import { profession } from './Professions.js';
+import { species as peoplesByKey } from '../data/species.js';
 export default class CrewMember {
   constructor({
     name,
@@ -39,7 +40,7 @@ export default class CrewMember {
     greed = 50,
     hiddenPotential = 50,
     species = 'human',
-    speciesModifiers = {}
+    speciesModifiers = peoplesByKey[species]?.modifiers ?? {}
   }) {
     this.name = name;
     this.attributes = attributes;

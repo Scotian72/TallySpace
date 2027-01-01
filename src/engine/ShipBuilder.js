@@ -188,7 +188,7 @@ export function buildShip({ design, name, registry, condition = 100, quirks = []
 }
 
 const isRelic = (ship) => (ship.quirks ?? []).includes('Two-century-old systems');
-export const shipAge = (ship, day) => (isRelic(ship) ? Math.max(200, ship.ageYears ?? 0) : ship.ageYears ?? 0)
+export const shipAge = (ship, day) => (isRelic(ship) ? Math.max(317, ship.ageYears ?? 0) : ship.ageYears ?? 0)
   + Math.max(0, (day - (ship.acquiredDay ?? day)) / 365);
 export const ageWearMultiplier = (ship, day) => {
   // The restored derelict starts with a fresh service clock. A full overhaul

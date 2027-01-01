@@ -21,6 +21,8 @@ import { powerProblems } from '../src/engine/PowerIndustry.js';
 
 // Fixed across the three tuning passes and the final verification. Only
 // these opt-in founders can seek a charter and buy past the old four-hull cap.
+// Optional payroll-watch scenario. Default runs keep the original spending policy.
+const payrollWatch=process.env.BOT_PAYROLL_WATCH==='1';
 const builders=process.env.BOT_BUILDERS==='1';
 const delegate=process.env.BOT_DELEGATE==='1';
 const fallback=process.env.BOT_CIVILIAN==='1';
@@ -130,6 +132,10 @@ function play(id){
     const buildFleet = builders && variant!=='no-fleet' && profile!=='survey';
     bot.exerciseStation=true;bot.exerciseColony=true;bot.exerciseColonyTrade=delegate;
     bot.takeActions=function(){
+      if(payrollWatch && s.companyHq.active && !s.guard()){
+        if(!s.cashReserveDays && s.setCashReserveDays(14).ok)milestones.reserve=s.day;
+        if(s.company.cash>0 && s.getWageArrears().total && s.debtAction('wages').ok)count(economy,'wagePayments');
+      }
       if(!s.ship.travelPlan&&!s.comeback.ashore&&!s.guard()){
         if(s.company.cash>500000 && !s.companyHq.active && !s.loan.balance) s.leaseCompanyOffice(s.ship.location);
         if(s.companyHq.active && !s.powers.concession && !s.powers.offer && s.company.cash>350000 &&

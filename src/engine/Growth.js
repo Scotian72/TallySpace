@@ -172,7 +172,13 @@ export function checkRaises(s, entry = null) {
     if (c.lastRaiseDay != null && s.day - c.lastRaiseDay < G.raiseEveryDays) return;
     const worth = marketWage(c);
     const current = s.crewDailyPay(c, entry);
-    const threshold = 1.25 - ((c.greed ?? 50) - 50) / 250;
+    // Long-serving hands can recover trust after a difficult stretch.
+    // Review once a quarter, and only with a paid and safe watch.
+    if(s.day%91===0 && s.day-(c.joinedDay??s.day)>=365 && c.morale>=55 &&
+       !c.wageArrears && !c.safetyNoticeDay && current>=worth*.9 && c.loyalty<80)
+      c.loyalty+=1;
+    const settled=c.loyalty>=65&&c.morale>=55&&!c.wageArrears&&s.day-(c.joinedDay??s.day)>=365;
+    const threshold = 1.25 + (settled ? .08 : 0) - ((c.greed ?? 50) - 50) / 250;
     if (worth < current * threshold || worth <= current) return;
     const amount = Math.round(current + (worth - current) * G.raiseShare);
     c.raiseAsk = { day: s.day, amount };

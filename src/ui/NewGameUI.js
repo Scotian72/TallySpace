@@ -1,5 +1,6 @@
 import { captainArchetypes } from '../data/captainArchetypes.js';
-import { species } from '../data/species.js';
+import { peoples } from '../data/peoples.js';
+import { species, speciesKeys } from '../data/species.js';
 import { DIFFICULTIES, ARCHETYPE_PERKS, COMMAND_STYLES } from '../data/rules.js';
 import { ARTICLES } from '../data/partnership.js';
 import { ORIGINS, background as foundingStory } from '../data/founding.js';
@@ -36,7 +37,7 @@ export default class NewGameUI {
   }
 
   mount() {
-    const speciesOptions = Object.values(species).map(({ key, name }) =>
+    const speciesOptions = speciesKeys.map(k=>species[k]).map(({ key, name }) =>
       `<option value="${esc(key)}" ${key === 'human' ? 'selected' : ''}>${esc(name)}</option>`).join('');
     const pronounOptions = Object.values(PRONOUNS).map(({ id, label }) =>
       `<option value="${id}" ${id === 'they' ? 'selected' : ''}>${esc(label)}</option>`).join('');
@@ -44,7 +45,7 @@ export default class NewGameUI {
       <header class="setup-hero"><div>
         <div class="sector-line">TallySpace <i></i> Hollow Drift</div>
         <h1><span>The Derelict</span>${lettering()}</h1>
-        <p class="lead">You and your co-founder pooled your savings for a five-berth skiff. Above Tessel, you spot a Petrel from ${esc(DERELICT_LORE.war)} falling out of orbit. Get her flying and she’s yours.</p>
+        <p class="lead">You and your co-founder pooled your savings for a five-berth skiff. Above Tessel, a Whalom hull is falling out of orbit. The Free Fleet refitted her as a Petrel before ${esc(DERELICT_LORE.war)} ended. Get her flying and she’s yours.</p>
       </div><img alt="A tiny yellow skiff approaches the scarred Kittiwake above Tessel at sunrise." src="assets/Tessel.png"></header>
       ${this.notice ? `<p class="warning" role="status">${esc(this.notice)}</p>` : ''}
       <form class="setup" id="derelict-setup">
@@ -54,6 +55,7 @@ export default class NewGameUI {
           <div class="setup-row">
             <label>Captain name <input name="captainName" maxlength="40" autocomplete="off" required></label>
             <label>Species <select name="captainSpecies">${speciesOptions}</select></label>
+            <small id="captain-aptitude" class="subtext"></small>
             <label>Pronouns <select name="captainPronouns">${pronounOptions}</select></label>
             <label>Background <select name="captainArchetypeId">${captainArchetypes.map(({ id, name }) =>
               `<option value="${id}" ${id === 'dockside-engineer' ? 'selected' : ''}>${esc(name)}</option>`).join('')}</select></label>
@@ -70,6 +72,7 @@ export default class NewGameUI {
           <div class="setup-row">
             <label>Co-founder name <input name="friendName" maxlength="40" autocomplete="off" required></label>
             <label>Species <select name="friendSpecies">${speciesOptions}</select></label>
+            <small id="friend-aptitude" class="subtext"></small>
             <label>Pronouns <select name="friendPronouns">${pronounOptions}</select></label>
             <label>Specialty <select name="specialty">${Object.entries(FRIEND_SPECIALTIES).map(([id, { label }]) =>
               `<option value="${id}" ${id === 'engineer' ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select></label>
@@ -100,6 +103,7 @@ export default class NewGameUI {
       for (const role of ['captain', 'friend']) {
         const name = choices[role + 'Name'].trim() || role;
         const species=choices[role+'Species'];
+        this.rootEl.querySelector('#'+role+'-aptitude').textContent=peoples[species].work;
         const booth=form.querySelector('.photo-booth[data-role="'+role+'"]');
         const portrait=(n,size)=>avatar({name,species,morale:80,rolePreference:role==='captain'?'command':choices.specialty,
           appearance:creationFace(name,species,role,n)},size);

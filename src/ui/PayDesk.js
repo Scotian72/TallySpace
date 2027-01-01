@@ -1,3 +1,5 @@
+import { wageRisks } from '../engine/WageArrears.js';
+import { CASH_RESERVE_DAYS } from '../engine/CashPlan.js';
 import { negotiations, payReview } from '../engine/Employment.js';
 import { systemById } from '../data/systems.js';
 import { formatTallies as money } from '../currency.js';
@@ -35,6 +37,7 @@ export function payPage(s,row,esc){
   const disabled=s.guard()?'disabled':'';
   return `<h4>${q.open?t.years+' year contract · '+(t.end-s.day)+' days left':'Month to month'}</h4>
     <p>${money(q.current)}/day on payroll · market ${money(q.market)}/day<br>Dismissal today · ${money(q.current*s.severanceDays(c))}</p>
+    <p class="file-note">${s.day-(c.joinedDay??s.day)<365?'First year of service':q.current<q.market*.9?'Pay is below the retention threshold':c.wageArrears?'Overdue wages weaken retention':c.morale<55?'Low morale weakens retention':c.loyalty<60?'Trust is still rebuilding':'Settled watch · meeting a personal goal helps resist rival offers'}. Market pay threshold · ${money(Math.ceil(q.market*.9))}/day.</p>
     ${t?`<p class="file-note">Signed day ${t.start} at ${money(t.rate)}/day. ${q.open?'Rolls over month to month on day '+t.end+'.':'Term ended day '+t.end+'. Current pay continues.'}</p>`:''}
     ${o?`<div class="pay-bid"><strong>${esc(o.name)} · ${money(o.rate)}/day</strong>
       ${q.invite?`<p>Referred by ${esc(q.invite.record.name)} · ${q.invite.label}. They want to work together again.</p>`:''}
@@ -48,12 +51,31 @@ export function payPage(s,row,esc){
     <p class="file-note">Renew in the last two years. Severance is three days plus three per remaining year, prorated up to a whole day. Pay scales and raises still apply. A signed term blocks rival offers. Unsafe work or missed pay can still cost you a crew member.</p>`;
 }
 
+export function payrollWatch(s,esc){
+  const debts=s.getWageArrears(),forecast=s.getCashProjection(14);
+  if(!debts.total && !forecast.earliestGap)return '';
+  const rows=wageRisks(s);
+  const available=Math.max(0,Math.min(debts.total,Math.floor(s.company.cash)));
+  return `<article class="pay-talk">
+    <strong>Payroll watch · ${debts.total?money(debts.total)+' overdue':'cash gap projected day '+forecast.earliestGap}</strong>
+    <p>Fixed bills over 14 days · ${money(forecast.total)} before future receipts. Protect cash from discretionary spending.</p>
+    <label>Operating reserve <select data-action="cash-reserve" ${s.guard()?'disabled':''}>
+      ${CASH_RESERVE_DAYS.map(n=>`<option value="${n}" ${s.cashReserveDays===n?'selected':''}>${n?n+' days':'Off'}</option>`).join('')}</select></label>
+    ${rows.length?`<p>Earliest departures if unpaid, assuming loyalty otherwise holds. Clear a claim before departure to withdraw wage notice.</p>
+    <ul>${rows.slice(0,5).map(r=>`<li>${esc(r.name)} · ${money(r.owed)} · ${r.notice?'notice given':'estimate'} · ${r.exit<=s.day?'next port':'from day '+r.exit}</li>`).join('')}</ul>
+    ${rows.length>5?`<small>Plus ${rows.length-5} more at risk</small>`:''}`:''}
+    ${debts.total?`<p>Payments settle oldest claims first, including former staff.</p>
+    <button type="button" class="btn-secondary" data-action="debt-action" data-arg="wages" ${!available||s.guard()?'disabled':''}>Pay ${money(available)} in back wages</button>`:''}
+  </article>`;
+}
+
 export function payDesk(s,esc){
   const pending=negotiations(s);
   const staff=s.getRivalStaff();
   const local=staff.filter(r=>r.targets.length).length;
   return `<section class="panel pay-desk"><div class="panel-head"><h2>Contracts &amp; recruitment</h2>
     <span class="subtext">${pending.length} to review · ${local} available here or to your fleet</span></div>
+    ${payrollWatch(s,esc)}
     ${pending.map(({c,ship})=>`<div class="pay-ticket"><span>${esc(c.name)} · ${esc(ship.name)}<br>${c.outsideOffer?
       (c.outsideOffer.accepted||s.day>=c.outsideOffer.due?'Leaving at port':'Competing offer · counter before day '+c.outsideOffer.due):c.raiseAsk?'Raise request · '+money(c.raiseAsk.amount)+'/day':'Expires day '+c.employment.end}</span>
       <button class="btn-secondary" type="button" data-action="open-pay" data-arg="${esc(c.name)}">Review pay</button></div>`).join('')}

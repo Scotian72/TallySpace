@@ -72,6 +72,7 @@ import { jobKnown, reviewStatement, REVIEW_DAYS, safetyView } from '../engine/Cr
 import { describeCrewJob, jobResponsibility } from '../engine/CrewJobMemory.js';
 import { survivorBondNotes } from '../engine/SurvivorBonds.js';
 import { jobBoundary, rescueMemoryLine, rescueNotice } from '../engine/Characters.js';
+import { populationLink } from './IntelligenceUI.js';
 import { species } from '../data/species.js';
 import { specialistOf } from '../data/robotics.js';
 import { CONTRACT_TYPES, CONTRACT_FAMILIES, MODULES, TRAIT_EFFECTS, DIFFICULTIES, LAW, familyOf } from '../data/rules.js';
@@ -275,6 +276,7 @@ function drawAtlas(s, route) {
   return `<div class="atlas-inset">
     <svg viewBox="0 0 100 100" role="img" aria-label="Gate network. Amber marks your current region.">${links}${overview}</svg>
     <div><strong>${esc(REGIONS[s.region].short)}</strong><small>Amber dot · You are here</small>
+    ${populationLink(s.region)}
     <small>${route.length?'Mint · planned course':'Lines connect regions by gate'}</small>
     <button data-action="map-home" type="button">Find my ship</button></div>
     </div><div class="atlas-scroll" role="group" aria-label="Star atlas" tabindex="0"><div class="atlas-map">${atlasSky()}
@@ -3457,10 +3459,18 @@ export default class UIController {
     const entries=[['Station',a.station],['Colony',a.colony],['Repairs',a.repairs],['Stores',a.supplies],['Freight',a.freight],['Guard',a.watch]];
     const bar=entries.map(([,amount],i)=>'<i class="cost-'+i+'" style="flex:'+amount+'"></i>').join('');
     const options=breakEven(a,commerce);
-    const year=accounts?.annual, cans=station?.canning;
+    const year=accounts?.annual, cans=station?.canning, pumps=station?.machining;
+    const dry=colony?.profile?.melt===0;
     return `<section class="cost-window">
       ${year?`<b>${year.days===365?'Rolling year':year.days+' days recorded'} · ${signed(year.net)}</b>
         <small>${money(year.sales)} sales · ${money(year.freight)} freight · ${money(year.watch)} guard. ${year.net<0?money(-year.net)+' company subsidy needed.':'Operating costs covered.'} Excludes construction.</small>`:''}
+      ${station?.opened&&colony?.opened?`<details><summary>${dry?'Pump workshop · '+(station.pauseMachining?'paused':(pumps?.lots??0)+' assemblies sold'):'Farm exports · supply dry colonies'}</summary>
+        ${dry?`<p>Fit up to 5 pumps per week for visiting firms. Each needs 1 factory part and 540 GT in wages. Keep the factory, workshop, carrier services and supply agreement running with at least 24 staff and a healthy colony. Orders stop during blockades.</p>
+        <div class="controls">${control('station-machining',station.pauseMachining?'Resume pump orders':'Pause pump orders')}</div>
+        ${pumps?`<p>Day ${pumps.day} · ${pumps.last} sold ${esc(pumps.customer)}</p>
+        <small>${money(pumps.gross)} sales · ${money(pumps.wages)} wages · ${signed(pumps.gross-pumps.wages)} before production and freight.</small>`:''}`:''}
+        <p>Set up regular HQ routes between colonies. Wet worlds set aside boxed food and water. Dry worlds set aside factory parts. Each shipment still needs a ship or an outside bid. Your own sites share stock and pay freight.</p>
+      </details>`:''}
       ${station?.opened?`<details><summary>Flight ration workshop · ${station.pauseCanning?'paused':(cans?.lots??0)+' lots packed'}</summary>
         <p>Every 7 days, visiting firms bid for sealed rations. ${colony?.profile?.melt===0?'Dry packs use 3 surplus food and earn 77% of the wet price. Buyers supply water.':'Each lot uses 2 surplus food and 2 surplus water.'} Each costs 240 GT in local wages before tax. Up to 10 lots per week.</p>
         ${colony?.profile?.melt===0?'<small>Protect stores and prioritize local supply to hold five days of water for homes during nonessential shifts. Two staffed recyclers recover 90% of household use. Failed pumps stop recovery.</small>':''}
@@ -6046,6 +6056,8 @@ export default class UIController {
         <label>Risk${select('risk', Object.entries(RISK_POLICIES).map(([k, p]) => [k, `${p.label} (${p.minChance}%+ odds)`]), orders.risk)}</label>
         <label>Repair below${select('repairBelow', REPAIR_THRESHOLDS.map((n) => [n, `${n}%`]), orders.repairBelow)}</label>
         <label>Crew${select('staffing', Object.entries(STAFFING).map(([k, p]) => [k, p.label]), orders.staffing)}
+          ${orders.staffing!=='manual'&&s.companyHq.active&&orders.authority!=='approval'&&orders.spendLimit&&!orders.hold?
+            '<small>HQ can replace a departing last watch at port. Signing must fit today’s limit with 28 days of new wages in reserve. Manual staffing disables handover.</small>':''}
           ${orders.staffing !== 'manual' && s.getWageArrears().total ? '<small class="warn">Automatic hiring paused. Pay outstanding wages to resume or hire by hand.</small>' :
             orders.staffing !== 'manual' && recruitmentCash(s) ? '<small>For 90 days after a wage walkout, automatic hiring requires 28 days of payroll. Allow ' + money(recruitmentCash(s)) + ' plus 29 days of the new hire’s pay. You can still hire directly.</small>' : ''}</label>
         ${e.crew.some((person) => person !== ship.captain) ? `<label>Training lead${select('trainee',
@@ -6206,6 +6218,7 @@ export default class UIController {
         ${this.patrolSafetyNote(s, reg.id)}
         <button type="button" class="link-btn" data-action="map-region" data-arg="${reg.id}">Open sector chart ▸</button>
         ${profileLink('region', reg.id, 'Open region profile')}
+        ${populationLink(reg.id)}
         <details class="region-stops" ${select ? 'open' : ''}><summary>${reg.wild ? 'Survey sites' : 'Ports'} ${locked ? '· transit licence required' : ''}</summary>
           <ul class="reach-stations">${list.map(stationCard).join('')}</ul>
         </details>

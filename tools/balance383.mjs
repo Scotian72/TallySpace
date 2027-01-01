@@ -7,6 +7,24 @@ const args=process.argv.slice(2);
 const output=args.find(x=>x.startsWith('--csv='))?.slice(6);
 // --economics appends the v3.8.4 fields without changing v3.8.3 exports.
 const economics=args.includes('--economics');
+const cluster=args.includes('--cluster');
+function clusterAccounts(s,p) {
+  const book=p?.station?.machining;
+  const desks=Object.entries(s.specialistWork.accounts).filter(([key])=>key.endsWith('/salvager')).map(([,a])=>a);
+  const staff=[...s.company.crew,...s.fleet.flatMap(e=>e.crew)];
+  const departures=s.crewDepartures.cases;
+  return {
+    site:p?.port,pumps:book?.lots??0,pumpSales:book?.gross??0,pumpPay:book?.wages??0,
+    salvageJobs:total(desks.map(a=>a.completed)),salvageRivals:total(desks.map(a=>a.rivalWins??0)),
+    salvageRivalFees:total(desks.map(a=>a.rivalPaid??0)),
+    quits:s.stats.crewQuit,hires:s.stats.hires,
+    filedRetirements:count(departures,c=>c.reason==='retired'),
+    filedWalkouts:count(departures,c=>c.reason==='arrears'),
+    filedRivalMoves:count(departures,c=>c.reason==='rival'),
+    ...Object.fromEntries(['human','insectoid','reptilian','avian','rock'].map(key=>
+      [key,count(staff,c=>c.species===key&&!c.specialistId)]))
+  };
+}
 const roots=args.filter(x=>!x.startsWith('--'));
 assert.ok(roots.length,'Supply one or more power-careers directories');
 const horizon=18250;
@@ -73,7 +91,7 @@ function load(root,id){
     last56:p?total(p.accounts.rows.filter(t=>t.day>s.day-56).map(net)):null,
     last28:p?total(p.accounts.rows.filter(t=>t.day>s.day-28).map(net)):null,
     ports:r.ports.length,missions:r.report.missionsSucceeded,visits:r.economy.visits,
-    mining:r.economy.mine?.net,side:r.economy.mine?.side,flags:r.flags.length,...(economics?accounts(s,p,r):{})
+    mining:r.economy.mine?.net,side:r.economy.mine?.side,flags:r.flags.length,...(economics?accounts(s,p,r):{}),...(cluster?clusterAccounts(s,p):{})
   };
 }
 function summarize(rows){

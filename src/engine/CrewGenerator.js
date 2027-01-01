@@ -5,13 +5,14 @@ import { FIRST_NAMES, LAST_NAMES, HISTORIES } from '../data/names.js';
 import { systemById } from '../data/systems.js';
 import { hashString } from './Appearance.js';
 
+import { localPeople, localName } from '../data/peoples.js';
+
 const speciesRollTable = [
   { key: 'human', weight: 68 },
-  { key: 'mammalian', weight: 10 },
+  { key: 'insectoid', weight: 12 },
   { key: 'reptilian', weight: 8 },
-  { key: 'amphibian', weight: 6 },
-  { key: 'avian', weight: 5 },
-  { key: 'rock', weight: 3 }
+  { key: 'avian', weight: 7 },
+  { key: 'rock', weight: 5 }
 ];
 const opposite = { Reckless: 'Cautious', Cautious: 'Reckless', Cynical: 'Idealist', Idealist: 'Cynical' };
 const jobSkills = ['navigation', 'engineering', 'command', 'tactical'];
@@ -71,7 +72,7 @@ export default class CrewGenerator {
     const draw = this.rng.state;
     const local = professions && this.archetypes.filter(({ name }) => professions.includes(name));
     const archetype = this.rng.pick(local?.length ? local : this.generalArchetypes.length ? this.generalArchetypes : this.archetypes);
-    const name = `${this.rng.pick(FIRST_NAMES)} ${this.rng.pick(LAST_NAMES)}`;
+    const fallback = `${this.rng.pick(FIRST_NAMES)} ${this.rng.pick(LAST_NAMES)}`;
     const attributes = Object.fromEntries(
       Object.entries(archetype.baseAttributes).map(([key, base]) => [key, Math.max(1, Math.min(100, base + this.rng.int(-10, 10)))])
     );
@@ -86,7 +87,11 @@ export default class CrewGenerator {
     const wageVariance = this.rng.int(-20, 30);
     const wage = Math.max(90, archetype.wage + wageVariance);
 
-    const speciesKey = this.pickSpecies();
+    const localKey=localPeople(systemById[port]?.region);
+    const pick=this.pickSpecies();
+    const seed=hashString(`${this.rng.seed}|${draw}|${fallback}`);
+    const speciesKey=localKey && localKey!=='human' && seed%100<55 ? localKey : pick;
+    const name=localName(speciesKey,seed,fallback);
     const morale = this.rng.int(55, 85);
     const fatigue = this.rng.int(5, 25);
     const loyalty = this.rng.int(45, 85);

@@ -5,7 +5,7 @@ export function hashString(text) {
   return hash >>> 0;
 }
 
-const speciesNames = ['human', 'mammalian', 'amphibian', 'avian', 'reptilian', 'rock'];
+const speciesNames = ['human', 'mammalian', 'amphibian', 'avian', 'insectoid', 'reptilian', 'rock'];
 
 // A chosen face stays put when a name is edited. Variant zero preserves
 // the existing name-based appearance and the campaign's random sequence.

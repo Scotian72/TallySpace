@@ -317,7 +317,7 @@ function airlock(ctx, position) {
 
 function sprite(ctx, point, { color, hair, facing = 'down', step = 0 }) {
   const { seed, species } = portraitIdentity(point.portrait ?? point);
-  const skin = ({ mammalian:'#c88662', reptilian:'#a1c981', avian:'#ffe292', amphibian:'#76c4be', rock:'#b4a5b9' })[species]
+  const skin = ({ insectoid:'#71d6bc', mammalian:'#c88662', reptilian:'#a1c981', avian:'#ffe292', amphibian:'#76c4be', rock:'#b4a5b9' })[species]
     ?? ['#ffd09a','#ab6548','#ffc2a2','#8e5845','#e09a64'][seed%5];
   const ink = '#0b1023';
   const head = hair ?? ['#57394a','#ead7ad','#553c39','#1a2330','#b15a3a'][(seed>>>6)%5];

@@ -183,7 +183,7 @@ export function createDerelictGameFromSetup({
     startupLogMessages: [
       `${first} and ${friendName.split(/\s+/)[0]} put every Galactic Tally they had into the ${ship.name}, a five-berth skiff that barely flies, and went out to see what was out there. ${formatTallies(startCash)} left in the account.`,
       `Sensors pick up a hull in orbit round ${L.moon}, a moon of the gas giant ${L.gasGiant}, a day out from ${systemsById[station].name}.`,
-      `She's a ${L.shipClass} ship from ${L.war}, two hundred years adrift: 18 berths, heavy armour, a hangar bay, and a survey suite still bolted to her spine. The hull plate reads "${L.plate}". Her crew abandoned her and scrubbed every log.`,
+      `Whalom keel marks. Their people fled 317 years ago. The Free Fleet rebuilt her as a ${L.shipClass} ship before ${L.war} ended. Two hundred years adrift. 18 berths, heavy armour, a hangar bay, and a survey suite still bolted to her spine. The hull plate reads "${L.plate}". Her crew abandoned her and scrubbed every log.`,
       `Her orbit is decaying. ${friendName.split(/\s+/)[0]} works it out: about ${DERELICT_RULES.timer[difficulty] ?? DERELICT_RULES.timer.normal} days. Salvage law is simple: get her flying and she's yours. ${p.Subj} ${p.is === 'are' ? 'are' : 'is'} already making a list of parts.`
     ]
   };

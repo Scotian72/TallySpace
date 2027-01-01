@@ -1,16 +1,18 @@
-// Reproduce the day-23 loss and compare the broker choices from one save.
+// Compare broker choices after the day-94 loss. The historical options
+// replay the older day-23 scenario on the v3.7.15 engine.
 // No cash, crew, ship or damage edits. Bot seeds change the later simulation.
 import assert from 'node:assert/strict';
 import { newDerelictGame } from './helpers.mjs';
 import AutoplayBot from '../src/testing/AutoplayBot.js';
 import GameSession from '../src/engine/GameSession.js';
 
+const historical=process.argv.some(x=>['--historical','--stranded','--matrix'].includes(x));
 const start = newDerelictGame({
-  seed:372324, tiered:true, pacing:'long', difficulty:'normal',
+  seed:historical?372324:372359, tiered:true, pacing:'long', difficulty:'normal',
   archetypeId:'ex-navy-officer', commandStyle:'Measured',
   friend:{name:'Ari North', specialty:'navigator', pronouns:'she'}
 });
-const run = new AutoplayBot({ snapshot:start.toSave(), seed:872324, style:'reckless', workPolicy:'mixed' });
+const run = new AutoplayBot({ snapshot:start.toSave(), seed:historical?872324:872359, style:'reckless', workPolicy:'mixed' });
 const s = run.session;
 let landing;
 const fight = s.combatRound.bind(s);
@@ -19,7 +21,7 @@ s.combatRound = (...args) => {
   if (s.comeback.ashore && !landing) landing = JSON.stringify(s.toSave());
   return result;
 };
-assert.deepEqual(run.run(23).invariantFailures,[]);
+assert.deepEqual(run.run(historical?23:94).invariantFailures,[]);
 assert.ok(landing, 'The fresh career no longer reaches this loss. Check the seed before comparing results.');
 const reload = () => GameSession.fromSave(JSON.parse(landing));
 const ashore = reload();
@@ -27,6 +29,13 @@ assert.equal(ashore.stats.flagshipsLost,2);
 console.log('Ashore', ashore.day, ashore.currentSystem.name, ashore.company.cash, 'GT');
 for (const action of ['rent','finance','buy']) {
   let g = reload();
+  if(action==='finance'&&g.getWageArrears().total){
+    const owed=g.getWageArrears().total;
+    assert.equal(g.careerAction('finance').ok,false);
+    assert.ok(g.debtAction('wages').ok);
+    assert.equal(g.getWageArrears().total,0);
+    console.log('Cleared',owed,'GT in back wages before borrowing.');
+  }
   while (action !== 'rent' && g.brokerView().funds < (action === 'buy' ? 27000 : 5400)) {
     assert.ok(g.comeback.jobs < 20);
     assert.ok(g.careerAction('sign',g.brokerView().offers[0].firm).ok);
@@ -102,6 +111,7 @@ for (let seed=1; seed<=5; seed++) {
     loan:g.loan.balance, inDefault:g.getDebtRecovery().active, holds:g.getDebtRecovery().holds.length});
 }
 console.table(results);
+if(!historical)process.exit(0);
 
 // Same fresh career, before making any recovery decision. This branch pays
 // two salaries, finances a Turnstone, misses three bills and reaches customs.

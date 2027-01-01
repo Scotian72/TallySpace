@@ -219,7 +219,11 @@ export function labourDay(s){
     const current=payroll(s,c,entry);
     const premium=headhunt && (ship.captain===c || c.level>=6) ? (s.fleet.length>=9 ? .22 : .12) : 0;
     const wage=Math.min(MAX,Math.round(marketWage(c)*(1.12+premium)));
-    const pull=(wage/current-1)*100+(60-c.morale)*.45+(60-c.loyalty)*.55+(c.greed-50)*.25-life.fit;
+    // Long service earns a retention advantage only while the owner keeps
+    // up with market pay, morale and the crew member’s ambitions.
+    const continuity=life.met && c.morale>=55 && c.loyalty>=60 && current>=marketWage(c)*.9 &&
+      !c.wageArrears ? Math.min(18,Math.floor((s.day-(c.joinedDay??s.day))/365)*4) : 0;
+    const pull=-continuity+(wage/current-1)*100+(60-c.morale)*.45+(60-c.loyalty)*.55+(c.greed-50)*.25-life.fit;
     if(wage<=current||pull<9)return [];
     const roll=hashString(s.rng.seed+'|'+s.day+'|'+c.appearance.seed)%100;
     return roll<Math.min(82,pull)?[{c,wage,pull,ship,life}]:[];

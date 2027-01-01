@@ -1,3 +1,4 @@
+import { OUTPOST_SITES } from '../data/frontierOutpost.js';
 import RNG from './RNG.js';
 import { scheduleRepairs } from './HullLifecycle.js';
 import { FACTIONS } from '../data/factions.js';
@@ -60,6 +61,13 @@ export function loadStation(raw, project, s, rivals) {
   if(raw.handled){
     book.handled=amount(raw.handled,s.day*10);
     book.handlingIncome=amount(raw.handlingIncome,book.handled*10000);
+  }
+  if(raw.pauseMachining===true)book.pauseMachining=true;
+  if(raw.machining){
+    const x=raw.machining,lots=amount(x.lots,Math.min(book.made,Math.floor(s.day/7)*5));
+    book.machining={lots,gross:amount(x.gross,lots*4200),wages:lots*540,
+      day:amount(x.day,s.day),last:amount(x.last,Math.min(lots,5)),
+      customer:typeof x.customer==='string'?x.customer.slice(0,60):''};
   }
   if(raw.pauseCanning===true)book.pauseCanning=true;
   if(raw.canning){
@@ -145,6 +153,12 @@ export function stationAction(s, project, action, note, pay) {
     return s.say('Station construction authorized. The depot will keep supplying the site during assembly.');
   }
   if (!station?.opened) return s.say('Open the station first.', false);
+  if(action==='station-machining'){
+    if(!project.colony?.opened||OUTPOST_SITES[project.port].water)return s.say('Requires a dry-world colony.',false);
+    if(station.pauseMachining)delete station.pauseMachining;
+    else station.pauseMachining=true;
+    return s.say(station.pauseMachining?'Pump orders paused.':'Weekly pump orders enabled.');
+  }
   if(action==='station-rations'){
     if(!project.colony?.opened)return s.say('Land the founding party first.',false);
     if(station.pauseCanning)delete station.pauseCanning;
@@ -456,7 +470,7 @@ export function stationProblems(project) {
   const escrow = sales.reduce((sum, sale) => sum + sale.value, 0);
   const shipping = sales.reduce((sum, sale) => sum + sale.units, 0);
   return station.parts < 0 || station.parts > R.factory.output || station.integrity < 0 || station.integrity > 100
-    || station.parts + station.manual + station.sold + (station.dockSales??0) + shipping + commerceParts(project) > station.made
+    || station.parts + station.manual + station.sold + (station.dockSales??0) + (station.machining?.lots??0) + shipping + commerceParts(project) > station.made
     || station.buyer < 0 || station.buyer + station.income + escrow !== R.export.budget
     ? ['Invalid machine shop output, station integrity or export escrow'] : [];
 }

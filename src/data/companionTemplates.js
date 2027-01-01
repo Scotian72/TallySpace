@@ -1,4 +1,4 @@
-const speciesPool=['human','mammalian','reptilian','amphibian','avian','rock'];
+const speciesPool=['human','insectoid','reptilian','avian','rock'];
 const templates=[
 {name:'Mara Voss',archetype:'Veteran Pilot',rolePreference:'navigation',traits:['Calm','Precise'],attributes:{command:58,navigation:74,engineering:44,tactical:58},wage:210,backstory:'Former convoy pilot with ten years on border routes.'},
 {name:'Irix Dhal',archetype:'Dockside Mechanic',rolePreference:'engineering',traits:['Patient','Stubborn'],attributes:{command:42,navigation:46,engineering:76,tactical:40},wage:205,backstory:'Kept freighters moving through three dock strikes.'},

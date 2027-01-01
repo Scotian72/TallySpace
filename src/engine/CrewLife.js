@@ -9,6 +9,7 @@ import { hashString } from './Appearance.js';
 import { dutyGoal, recordPosting } from './CrewCareer.js';
 import { identifyCrew } from './CrewRelations.js';
 import { formatTallies as money } from '../currency.js';
+import { givenNames, peoples } from '../data/peoples.js';
 import { FIRST_NAMES, LAST_NAMES } from '../data/names.js';
 import RNG from './RNG.js';
 import CrewGenerator from './CrewGenerator.js';
@@ -45,8 +46,9 @@ function initial(c,port,seed=0){
     life.relation=families[(life.seed??roll(c,'relation'))%2];
     // Keep the relative's identity independent of later captain/crew renames.
     const draw=life.seed??siblingSeed(c);
-    const first=FIRST_NAMES.filter(n=>n!==c.name.split(' ')[0]);
-    const last=life.relation==='sibling'&&c.name.includes(' ')?c.name.split(' ').at(-1):LAST_NAMES[draw%LAST_NAMES.length];
+    const first=givenNames(c.species,FIRST_NAMES).filter(n=>n!==c.name.split(' ')[0]);
+    const pool=peoples[c.species]?.last??LAST_NAMES;
+    const last=life.relation==='sibling'&&c.name.includes(' ')?c.name.split(' ').at(-1):pool[draw%pool.length];
     life.name=(first[draw%first.length]+' '+last).slice(0,48);
   }
   return life;

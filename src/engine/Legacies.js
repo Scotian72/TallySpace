@@ -66,6 +66,7 @@ export function restoreLegacy(s,raw) {
   return book;
 }
 
+import { givenNames } from '../data/peoples.js';
 function birth(s,c,port) {
   const b=s.legacy, parent=identifyCrew(s,c);
   if(c.isFounder&&!b.founder)b.founder=parent;
@@ -75,7 +76,7 @@ function birth(s,c,port) {
   const surname=c.name.split(' ').at(-1).slice(0,26);
   const names=s.reservedCrewNames();
   s.company.availableCrew.forEach(p=>names.add(p.name));
-  const first=rng.pick(FIRST_NAMES);
+  const first=rng.pick(givenNames(c.species,FIRST_NAMES));
   let name=first+' '+surname;
   for(let i=2;names.has(name);i++)name=first+' '+surname+' '+i;
   const inheritable=c.traits.filter(t=>traits.includes(t));

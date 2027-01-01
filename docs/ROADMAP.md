@@ -4,9 +4,9 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.8.4)
+## 1. Where things stand (v3.8.5)
 
-[Settlement construction](SETTLEMENT-v3.8.2.md) now depends on fleet earnings, real deliveries, orbital staffing and a multi-year contract. In the [three balance passes](BALANCE-v3.8.3.md), every completed colony came after the tenth ship. [The next 50-year panel](BALANCE-v3.8.4.md) tests industrial customers, rival pressure, specialist earnings, hull wear and staffing. [Capital review](CAPITAL-v3.8.4.md) compares acquisitions and capacity. Next, compare dry-site industrial alternatives, guard utilization, station-only businesses and multiple projects on new seeds. Track cumulative payback alongside annual subsidy.
+[Settlement construction](SETTLEMENT-v3.8.2.md) now depends on fleet earnings, real deliveries, orbital staffing and a multi-year contract. In the [three balance passes](BALANCE-v3.8.3.md), every completed colony came after the tenth ship. [The next 50-year panel](BALANCE-v3.8.4.md) tests industrial customers, rival pressure, specialist earnings, hull wear and staffing. [Capital review](CAPITAL-v3.8.4.md) compares acquisitions and capacity. [Cluster records](CLUSTER-v3.8.5.md) cover regional recruitment, two-way supplies and dry assembly contracts. The [latest panel](BALANCE-v3.8.5.md) compares staffing, recovery work and colony finances. Next, compare guard utilization, station-only businesses and multiple projects on new seeds. Track cumulative payback alongside annual subsidy.
 
 [Operating limits](BALANCE-v3.8.1.md) separate the decision to hear a crew complaint from the authority to spend money or dismiss someone. Civilian listings give a second ship another way to earn. Cargo handling pays staffed colonies out of carrier orders. The next economic question is when to withdraw full-time station watch and freight ships as local services become reliable.
 

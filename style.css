@@ -2979,3 +2979,16 @@ button.ops-row:hover {border-color:var(--accent)}
 .settlement-contract .tag.warning { border-color: var(--gold); }
 .settlement-contract small { margin-top: 0; font-size: .9rem; }
 .settlement-contract button { min-height: 44px; }
+
+/* Species register */
+.people-index{gap:.5rem;display:flex;flex-wrap:wrap;margin:.6rem 0 1rem}
+.people-index .link-btn{min-height:38px;padding:.35rem .6rem;border:1px solid #425777;background:#11243b;color:#98e8ed}
+.people-record{max-width:70ch;line-height:1.5;padding:1rem;background:#0e1c31;border-left:4px solid #62d8c0;overflow-wrap:anywhere}
+.people-id{display:flex;align-items:center;gap:1rem;color:#ccddeb}
+.people-id .avatar{flex:none}
+.people-id h3{color:#ffce77;margin:.2rem 0}
+.people-id small,.people-record h4{color:#8be9dc}
+.people-record h4{margin:1rem 0 .25rem}
+.people-record p{margin:.35rem 0 .75rem}
+.people-record .controls{display:flex;flex-wrap:wrap;gap:.6rem}
+@media(max-width:510px){.people-id{gap:.7rem}.people-id .avatar{width:70px;height:70px}.people-record{padding:.7rem}.people-index .link-btn{min-height:44px}}

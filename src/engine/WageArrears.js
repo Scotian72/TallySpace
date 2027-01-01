@@ -53,12 +53,31 @@ export function payCurrentWages(s, lines) {
   return paid;
 }
 
+const patienceDays = loyalty => 3 + Math.floor(loyalty / 12) + (loyalty >= 78 ? 7 : 0);
+
+// Forecast the same erosion as the daily tick, before any future events,
+// morale changes or repayments. A notice can still be cleared before docking.
+export function wageRisks(s){
+  return activeCrew(s).flatMap(person=>{
+    const d=person.wageArrears;
+    if(!d||person.isFounder||person.isPartner)return [];
+    let loyalty=person.loyalty;
+    let day=s.day+1;
+    while(!d.notice && day-d.since+1<patienceDays(loyalty)){
+      const age=day-d.since+1;
+      if(age>=3 && age%2===0 && loyalty<78)loyalty=Math.max(0,loyalty-2);
+      day++;
+    }
+    return [{name:person.name,owed:d.owed,notice:!!d.notice,exit:d.notice??day+1}];
+  }).sort((a,b)=>a.exit-b.exit);
+}
+
 export function updateWagePressure(s, person, { remote = false } = {}) {
   const debt = person.wageArrears;
   if (!debt || person.isFounder || person.isPartner) return;
   const days = s.day - debt.since + 1;
   const trusting = person.loyalty >= 78;
-  const patience = 3 + Math.floor(person.loyalty / 12) + (trusting ? 7 : 0);
+  const patience = patienceDays(person.loyalty);
   if (days >= 3) {
     person.morale = Math.max(0, person.morale - (trusting ? 1 : 3));
     if (!trusting && days % 2 === 0) person.loyalty = Math.max(0, person.loyalty - 2);

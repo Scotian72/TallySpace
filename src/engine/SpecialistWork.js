@@ -90,7 +90,7 @@ export function rivalWeek(s){
   const committed=new Set();
   for(const [key,old] of Object.entries(s.specialistWork.accounts)){
     const [region,kind]=key.split('/');
-    if(!competitive(kind) || old.completed<40 || pressure(old,s.day)<6 ||
+    if(!competitive(kind) || old.completed<(kind==='salvager'?24:40) || pressure(old,s.day)<6 ||
         old.rivalDay===s.day || s.day-old.workDay>21)continue;
     const desk=accountView(s.specialistWork,region,kind,s.day);
     const type=kind==='surveyor'?'Survey':'Salvage Lead';
@@ -121,12 +121,12 @@ export function rivalWeek(s){
   }
 }
 export function deskTerms(s,kind,fund){
-  if(!competitive(kind)||!s.setupChoices?.tiered||fund.completed<40)return null;
+  if(!competitive(kind)||!s.setupChoices?.tiered||fund.completed<(kind==='salvager'?24:40))return null;
   const active=pressure(fund,s.day);
   const rival=s.day-(fund.rivalDay??-30)<=7?COMPANY_BY_ID[fund.rival]?.name:null;
   const cut=businessCycle(s).cut;
   const discount=Math.min(kind==='surveyor'?5:10,Math.floor(active/3))+
-    (rival?3:0)+Math.ceil(cut/3);
+    (rival?(kind==='salvager'?7:3):0)+Math.ceil(cut/3);
   return {active,rival,cut,discount};
 }
 
@@ -165,6 +165,10 @@ export function commissionOffers(s, fullOnly = false) {
     return jobs.flatMap(({ type, title, brief }, slot) => {
       const key = slotKey(origin.id, kind, slot);
       if (s.specialistWork.claimed[key] === cycle) return [];
+      // A funded competing recovery sometimes takes the nearer concession.
+      // Keep the outer job available and leave already signed contracts alone.
+      if(kind==='salvager' && terms?.rival && terms.active>=12 && slot===0 && jobs.length>1 &&
+         (fund.rivalWins%3===0))return [];
       const rng = localRng(s.rng.seed, origin.id, kind, cycle, slot);
       const fixes = type === 'Survey'
         ? lanes.filter((id) => lanePlaces(origin.id, id).some((site) => needsCorridorFix(s, site))) : [];

@@ -1,3 +1,5 @@
+import { peoples } from '../data/peoples.js';
+import { specialistOf } from '../data/robotics.js';
 import { lifePage } from './LifePage.js';
 import { payPage } from './PayDesk.js';
 import { bargain, SUBJECTS, DEPARTMENTS, strengths, score, effective, suitability, WATCH } from '../engine/Professions.js';
@@ -7,6 +9,11 @@ import { marketWage } from '../engine/Growth.js';
 import { formatTallies as money } from '../currency.js';
 import { avatar } from './art.js';
 
+function heritage(c){
+  const key=specialistOf(c)?.identity==='Android'?'robot':c.species;
+  const p=peoples[key];
+  return p?`<button type="button" class="link-btn" data-action="intel-profile" data-arg="species|${key}">${p.name}</button>`:String(key).replace(/[^a-z]/gi,'');
+}
 const badges={
   Medical:['#70e9c6','M5 1h4v4h4v4H9v4H5V9H1V5h4z'],
   Military:['#ff927d','M1 1h12v7h-2v2H9v2H8v1H6v-1H5v-2H3V8H1z'],
@@ -95,7 +102,7 @@ export function dossier(s,row,tab,esc,body){
     <div class="file-content">
     ${page==='Life'?lifePage(s,row,esc):page==='Pay'?payPage(s,row,esc):page==='Skills'?skills(c):page==='Academy'?(id==='derelict'?'<p>Return to the ship before starting a course.</p>':academy(s,row,esc)):page==='Service'?body.service:
     `<div class="file-vitals">${meter('Morale',Math.round(c.morale),'#6fe0ac')}${meter('Loyalty',Math.round(c.loyalty),'#8ecbff')}${meter('Fatigue',Math.round(c.fatigue),'#f5b771')}</div>
-      <p>${esc(c.archetype)} · ${esc(c.species.charAt(0).toUpperCase()+c.species.slice(1))} · ${c.isFit?'Fit for duty':'Injured · '+c.injuredDays+'d'}</p>
+      <p>${esc(c.archetype)} · ${heritage(c)} · ${c.isFit?'Fit for duty':'Injured · '+c.injuredDays+'d'}</p>
       <div class="tags">${c.traits.map(x=>`<span class="tag">${esc(x)}</span>`).join('')}</div>
       ${c.personalHistory?`<p class="file-note">${esc(c.personalHistory)}</p>`:''}
       ${c.profession.field?`<p>Field experience · ${esc(c.profession.field)}</p>`:''}

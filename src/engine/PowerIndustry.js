@@ -223,6 +223,47 @@ export function handleCargo(s,p,a,value){
 // A firm's launch orders cover one weekly pickup across the whole network.
 // Pack to order, so there is no unpaid inventory or speculative revenue.
 const buyers=COMPANIES.filter(c=>!COMPANY_CARRIERS[c.id] && c.tier!=='local');
+// Dry machine shops finish replacement pump assemblies to order. Only a
+// solvent buyer can commission a piece. Its payment includes fitting labour.
+export function machineOrders(s) {
+  if(s.day%7)return;
+  const sites=Object.values(s.outposts.projects).filter(p=>!OUTPOST_SITES[p.port].water &&
+    p.commerce?.enabled && p.station?.workshop && p.station.running && !p.station.pauseMachining &&
+    p.station.machining?.day!==s.day && terminalCapacity(s,p));
+  if(!sites.length)return;
+  const week=s.day/7,cut=businessCycle(s).cut;
+  const used=new Set();
+  for(let i=0;i<sites.length;i++){
+    const p=sites[(week+i)%sites.length],st=p.station;
+    const book=st.machining??={lots:0,gross:0,wages:0};
+    Object.assign(book,{day:s.day,last:0,customer:''});
+    const spare=st.parts-Math.max(FRONTIER_COMMERCE.factoryReserve,outputReserve(p,'parts'));
+    const cap=Math.min(5,terminalCapacity(s,p),spare);
+    if(cap<1)continue;
+    for(let j=0;j<buyers.length;j++){
+      const c=buyers[(week+j)%buyers.length],r=s.firmBooks[c.id];
+      if(used.has(c.id)||!r||r.wear>=BUSINESS.serviceAt||r.units<2||r.cash<52000||
+        (s.accords?.sanction?.target===c.id&&s.accords.sanction.until>s.day))continue;
+      const demand=BUSINESS.demand[(week+buyers.indexOf(c))%BUSINESS.demand.length];
+      if(demand<80+cut)continue;
+      const price=Math.round((2460+10*demand)*(1-cut/100));
+      const n=Math.min(cap,r.units,Math.floor((r.cash-48000)/price));
+      if(n<1)continue;
+      const gross=price*n,wages=540*n;
+      r.cash-=gross;
+      r.overhead+=gross;
+      used.add(c.id);
+      st.parts-=n;
+      book.lots+=n; book.last=n; book.gross+=gross; book.wages+=wages; book.customer=c.name;
+      s.company.cash+=gross-wages;
+      s.trackFinance({income:gross,otherExpense:wages});
+      record(p,s.day,'sales',gross);
+      record(p,s.day,'colony',wages);
+      break;
+    }
+  }
+}
+
 export function packOrders(s){
   if(s.day%7)return;
   const sites=Object.values(s.outposts.projects).filter(p=>p.commerce?.enabled &&
@@ -461,6 +502,7 @@ function receiveOrder(s,t){
 const shippingDays = t => R.transit+(t.good==='metals'?R.smelt:0);
 export function powerDay(s,{explore=true}={}){
   haulDay(s);
+  machineOrders(s);
   packOrders(s);
   const b=s.powers;
   if(period(s.day)>b.round)industrialRound(s,explore);

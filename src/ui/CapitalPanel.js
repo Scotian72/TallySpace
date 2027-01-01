@@ -14,6 +14,7 @@ export function specialistMarket(s,kind,esc){
   return `<article class="yard-compare__quote">
     <strong>${esc(REGIONS[s.region].name)} · ${a.completed} commissions completed</strong>
     <p>Current pressure on short jobs · −${terms.discount}%. ${terms.rival?esc(terms.rival)+' won a recent order. ':''}${terms.cut?'Credit is tight. ':''}
+      ${kind==='salvager'&&terms.rival&&terms.active>=12&&a.rivalWins%3===0?'The rival secured the cleared scrap claim. Check unsecured leads or change regions. ':''}
       Each six days away restores one recent opportunity. Older repeat-client and backlog adjustments remain.</p>
     ${permit?'<small>Check other regions on the map. Each office has its own order book. Allow for gate tolls and the return flight.</small>':
       `<p>Other regions have fresh contracts. A fleet transit licence costs ${gt(GATE_RULES.licencePrice)} and requires ${GATE_RULES.licenceMinRep} reputation.</p>
