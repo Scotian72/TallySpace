@@ -1,3 +1,6 @@
+import { businessCycle } from './BusinessCycle.js';
+import { COMPANIES, COMPANY_BY_ID, COMPANY_CARRIERS } from '../data/companies.js';
+import { BUSINESS } from '../data/companyEconomy.js';
 import { partnerBid, settlePartner } from './CompanyEconomy.js';
 import { SPECIALIST_CAREERS, SPECIALIST_FUNDS, SPECIALIST_ROTATION_DAYS } from '../data/specialistWork.js';
 import { CONTRACT_TYPES, CONTRACT_TYPE_NAMES } from '../data/rules.js';
@@ -75,6 +78,58 @@ function accountView(book, region, kind, day) {
   return { ...terms, ...saved, balance, paid: saved?.paid ?? 0, completed: saved?.completed ?? 0, failed: saved?.failed ?? 0, day };
 }
 
+// Short jobs use up the most accessible sites. One opportunity returns
+// every six days. Track the last work day separately from the fund balance.
+function pressure(fund,day){
+  return Math.max(0,(fund.pressure??0)-Math.floor((day-(fund.workDay??day))/6));
+}
+const operators=COMPANIES.filter(c=>!COMPANY_CARRIERS[c.id]);
+const competitive=kind=>kind==='salvager'||kind==='surveyor';
+export function rivalWeek(s){
+  if(s.day%7 || !s.setupChoices?.tiered)return;
+  const committed=new Set();
+  for(const [key,old] of Object.entries(s.specialistWork.accounts)){
+    const [region,kind]=key.split('/');
+    if(!competitive(kind) || old.completed<40 || pressure(old,s.day)<6 ||
+        old.rivalDay===s.day || s.day-old.workDay>21)continue;
+    const desk=accountView(s.specialistWork,region,kind,s.day);
+    const type=kind==='surveyor'?'Survey':'Salvage Lead';
+    const eligible=operators.filter(c=>{
+      const r=s.firmBooks[c.id];
+      return !committed.has(c.id) && r?.units>=2 && r.wear<BUSINESS.serviceAt &&
+        r.cash>BUSINESS.reserve+6000 && (c.regions.includes(region)||c.tier==='interregional') &&
+        (c.types.includes(type)||c.tier==='interregional');
+    });
+    if(!eligible.length)continue;
+    const c=eligible[(s.day/7)%eligible.length],r=s.firmBooks[c.id];
+    const value=Math.round((kind==='surveyor'?6000:8300)*(1-businessCycle(s).cut/100));
+    if(desk.balance<value+12000)continue;
+    // The desk pays for one rival order. No draw from the player's escrow.
+    desk.balance-=value;
+    desk.rivalDay=s.day;
+    desk.rival=c.id;
+    desk.rivalPaid=(desk.rivalPaid??0)+value;
+    desk.rivalWins=(desk.rivalWins??0)+1;
+    const cost=Math.round(value*.79);
+    r.cash+=value-cost;
+    r.sales+=value;
+    r.overhead+=cost;
+    r.wear=Math.min(100,r.wear+5);
+    committed.add(c.id);
+    if(old.rival!==c.id && !old.rivalWins)s.log(c.name+' won a competing '+kind+' order in '+REGIONS[region].name+'. Rest the district or try another region.');
+    s.specialistWork.accounts[key]=desk;
+  }
+}
+export function deskTerms(s,kind,fund){
+  if(!competitive(kind)||!s.setupChoices?.tiered||fund.completed<40)return null;
+  const active=pressure(fund,s.day);
+  const rival=s.day-(fund.rivalDay??-30)<=7?COMPANY_BY_ID[fund.rival]?.name:null;
+  const cut=businessCycle(s).cut;
+  const discount=Math.min(kind==='surveyor'?5:10,Math.floor(active/3))+
+    (rival?3:0)+Math.ceil(cut/3);
+  return {active,rival,cut,discount};
+}
+
 function localRng(seed, port, kind, cycle, slot) {
   let code = seed ^ Math.imul(cycle + 1, 0x9e3779b1);
   for (const ch of `${port}/${kind}/${slot}`) code = Math.imul(code ^ ch.charCodeAt(0), 16777619);
@@ -106,6 +161,7 @@ export function commissionOffers(s, fullOnly = false) {
   return officesAt(origin).flatMap(([kind, jobs]) => {
     const fund = accountView(s.specialistWork, origin.region, kind, day);
     const specialist = SPECIALIST_CAREERS[kind];
+    const terms=deskTerms(s,kind,fund);
     return jobs.flatMap(({ type, title, brief }, slot) => {
       const key = slotKey(origin.id, kind, slot);
       if (s.specialistWork.claimed[key] === cycle) return [];
@@ -172,6 +228,19 @@ export function commissionOffers(s, fullOnly = false) {
           job.notes.push('Skiff support subcontract · ' + share + '% of the usual fee before hull scaling');
         }
       }
+      if(terms?.discount){
+        // The premium job travels farther out into uncleared territory.
+        const remote=slot===1 && terms.active>=12 && !gates.length;
+        const discount=remote?Math.floor(terms.discount/2):terms.discount;
+        job.payout=Math.round(job.payout*(1-discount/100));
+        if(remote){
+          job.risk=Math.min(89,job.risk+7);
+          job.requiredCrewMinimum=Math.max(job.requiredCrewMinimum,Math.round(job.risk/25));
+        }
+        job.notes.push((terms.rival?terms.rival+' bid here · ':'')+
+          (terms.cut?'Downturn · ':'')+'Regional rate −'+discount+'% included'+
+          (remote?' · outer site +7 risk':'')+' · unused sites recover every 6 days');
+      }
       const rules = CONTRACT_TYPES[type];
       // Two quotes on the same booking. Taking either closes both. The
       // customer escrows a fixed fee instead of insuring a partial result.
@@ -209,6 +278,15 @@ export function finishCommission(s, contract, result, paid) {
   const recovered = result === 'SUCCESS' ? settlePartner(s,contract,count(paid,reserved)) : 0;
   account.balance = Math.min(account.capacity, account.balance + reserved - count(paid, reserved) + recovered);
   account.paid += count(paid, reserved);
+  if(competitive(kind) && s.setupChoices?.tiered){
+    const elapsed=s.day-(account.workDay??s.day);
+    // Preserve partial recovery intervals across frequent bookings.
+    const accrued=Math.max(0,(account.pressure??0)*6+(account.carry??0)-elapsed);
+    const days=Math.min(180,accrued+6);
+    account.workDay=s.day;
+    account.pressure=Math.floor(days/6);
+    account.carry=days%6;
+  }
   if (result === 'SUCCESS') {
     account.completed += 1;
     if (contract.type === 'Mining' || contract.type === 'Piracy') account.specialtyWins = (account.specialtyWins ?? 0) + 1;
@@ -225,7 +303,11 @@ export function loadSpecialistWork(raw, day, active) {
     const saved = raw?.accounts?.[key];
     if (!saved || !Number.isInteger(saved.day) || saved.day < 1 || saved.day > day) continue;
     const terms = fundTerms(region, kind);
-    book.accounts[key] = { ...terms, balance: count(saved.balance, terms.capacity), paid: count(saved.paid),
+    const recent=competitive(kind) && saved.workDay>0 && count(saved.workDay,day)===saved.workDay;
+    const won=recent && Object.hasOwn(COMPANY_BY_ID,saved.rival) && saved.rivalDay>0 && count(saved.rivalDay,day)===saved.rivalDay;
+    book.accounts[key] = { ...terms,
+      ...(recent?{workDay:saved.workDay,pressure:count(saved.pressure,30),carry:count(saved.carry,5)}:{}),
+      ...(won?{rival:saved.rival,rivalDay:saved.rivalDay,rivalWins:count(saved.rivalWins,day),rivalPaid:count(saved.rivalPaid)}:{}), balance: count(saved.balance, terms.capacity), paid: count(saved.paid),
       completed: count(saved.completed), ...(saved.specialtyWins ? {specialtyWins:count(saved.specialtyWins,count(saved.completed))} : {}), failed: count(saved.failed), day: saved.day };
   }
   const cycle = cycleAt(day);

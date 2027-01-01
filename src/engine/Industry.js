@@ -71,6 +71,18 @@ export function shift(s, port, k) {
     const factor = [1, 0.8, 0.55, 0.9][Math.floor(s.day / R.week) % 4];
     line.tickets = Math.floor(weekly(port) * factor) + line.traffic;
     line.traffic = 0;
+    // A busy refinery attracts a second supplier. Extra ore competes
+    // for bin space and cash only while real yard orders remain open.
+    if(k.received>=360 && s.day-line.lastDelivery<=R.week && line.tickets>0 &&
+       line.stock<R.racks/2 && s.day%(2*R.week)===0){
+      const units=Math.min(R.localLot*2,spec.bin-k.feed);
+      const bill=units*R.localPrice;
+      if(units>0 && k.cash>=bill+(k.feed+units)*M.processCost){
+        k.feed+=units;
+        k.cash-=bill;
+        line.localOre+=units;
+      }
+    }
     // Small independent operators serve quiet works. Pay from the same
     // till and leave room for the player's inbound loads.
     if (s.day >= 2 * R.week && s.day - line.lastDelivery >= 2 * R.week

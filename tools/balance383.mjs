@@ -5,6 +5,8 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 const args=process.argv.slice(2);
 const output=args.find(x=>x.startsWith('--csv='))?.slice(6);
+// --economics appends the v3.8.4 fields without changing v3.8.3 exports.
+const economics=args.includes('--economics');
 const roots=args.filter(x=>!x.startsWith('--'));
 assert.ok(roots.length,'Supply one or more power-careers directories');
 const horizon=18250;
@@ -13,6 +15,28 @@ const costs=['station','colony','repairs','supplies','freight','watch'];
 const net=a=>a.sales-costs.reduce((sum,k)=>sum+a[k],0);
 const total=a=>a.reduce((x,y)=>x+y,0);
 const count=(a,f)=>a.filter(f).length;
+function accounts(s,p,r){
+  const work=Object.values(s.specialistWork.accounts);
+  const q=p?.station?.canning, book=p?.accounts;
+  const annual=book?.historyFrom && s.day-book.historyFrom>=364 ?
+    book.rows.filter(t=>t.day>s.day-365) : null;
+  const mine=r.economy.mine;
+  const term=s.frontierFreight.lease;
+  return {
+    licenceDay:s.gateLicence?.day,desks:work.length,
+    repairSpend:s.stats.lifetime.repair,wages:s.stats.lifetime.wages,
+    hullsLost:r.report.flagshipsLost,overhaulsOnFile:[...s.ships,...s.fleet.map(e=>e.ship)].filter(e=>e.overhauledDay).length,
+    specialistPaid:total(work.map(a=>a.paid)),rivalOrders:total(work.map(a=>a.rivalWins??0)),
+    rivalFees:total(work.map(a=>a.rivalPaid??0)),lostAgreements:r.report.agreementsLost,
+    miningTons:mine?.tons,standby:mine?.standby,
+    combined:mine?mine.net+mine.side-mine.standby:null,
+    localOre:s.mining.kilns['tern-kilns']?.line?.localOre,
+    lots:q?.lots??0,packRevenue:q?.gross??0,packWages:q?.wages??0,withheld:q?.tax??0,
+    annualNet:annual?total(annual.map(net)):null,annualSales:annual?total(annual.map(t=>t.sales)):null,
+    annualGuard:annual?total(annual.map(t=>t.watch)):null,annualFreight:annual?total(annual.map(t=>t.freight)):null,
+    charterLoads:term?.loads??0
+  };
+}
 function load(root,id){
   const prefix=path.join(root,String(id));
   if(!fs.existsSync(prefix+'.json'))return;
@@ -49,7 +73,7 @@ function load(root,id){
     last56:p?total(p.accounts.rows.filter(t=>t.day>s.day-56).map(net)):null,
     last28:p?total(p.accounts.rows.filter(t=>t.day>s.day-28).map(net)):null,
     ports:r.ports.length,missions:r.report.missionsSucceeded,visits:r.economy.visits,
-    mining:r.economy.mine?.net,side:r.economy.mine?.side,flags:r.flags.length
+    mining:r.economy.mine?.net,side:r.economy.mine?.side,flags:r.flags.length,...(economics?accounts(s,p,r):{})
   };
 }
 function summarize(rows){
@@ -64,12 +88,17 @@ function summarize(rows){
     empty:total(rows.map(r=>r.empty)),short:total(rows.map(r=>r.shortCrew)),
     profitableShips:total(rows.map(r=>r.positive)),ships:total(rows.map(r=>r.auxiliary)),
     earners:total(rows.map(r=>r.earning)),offSite:total(rows.map(r=>r.independent)),
-    flags:total(rows.map(r=>r.flags))};
+    flags:total(rows.map(r=>r.flags)),
+    ...(economics?{annualBooks:count(rows,r=>r.viable && r.annualNet!=null),annualProfit:count(rows,r=>r.viable && r.annualNet>0),lifetimeProfit:count(rows,r=>r.viable && r.siteNet>0),
+      packs:total(rows.map(r=>r.lots)),challenged:count(rows,r=>r.rivalOrders),rivalWins:total(rows.map(r=>r.rivalOrders)),
+      oreMedian:median(rows.filter(r=>r.miningTons).map(r=>r.mining)),
+      sideMedian:median(rows.filter(r=>r.miningTons).map(r=>r.side-r.standby))}:{})};
   return metrics;
 }
 const panel=roots.map(root=>{
-  const rows=Array.from({length:100},(_,i)=>load(root,i)).filter(Boolean);
-  if(output)assert.equal(rows.length,100);
+  const ids=args.includes('--survey-pair')?Array.from({length:10},(_,i)=>i*10+2):Array.from({length:100},(_,i)=>i);
+  const rows=ids.map(i=>load(root,i)).filter(Boolean);
+  if(output)assert.equal(rows.length,ids.length);
   if(args.includes('--detail'))for(const [name,a] of Map.groupBy(rows,r=>r.policy))
     console.log(name,JSON.stringify(summarize(a)));
   console.log(root,JSON.stringify(summarize(rows)));

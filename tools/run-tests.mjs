@@ -24530,6 +24530,242 @@ test('ZJ6 dockside sales transfer stock and cash once and leave protected parts 
   assert.equal(roundTrip(g).outposts.project.station.dockSales,1);
 });
 
+test('ZK1 ration packers pay wages once from real bulk demand and protect the pantry',async()=>{
+  const {packOrders}=await import('../src/engine/PowerIndustry.js');
+  const {loadCommerce}=await import('../src/engine/FrontierCommerce.js');
+  const g=gridColony(),p=g.outposts.project;
+  g.day+=7-g.day%7;
+  p.online=true;
+  Object.assign(p.station,{visitors:true,workshop:true,staff:48,integrity:100});
+  Object.assign(p.colony,{tax:'local',population:16,approval:80,shortages:[],health:100,habitat:100});
+  p.commerce=loadCommerce(p,{enabled:true,stock:{food:24,water:24}});
+  p.protectStores=false;
+  const accounts=Object.values(g.firmBooks).filter(x=>x.cash!==null);
+  for(const r of accounts)Object.assign(r,{cash:47000,wear:0});
+  packOrders(g);
+  assert.equal(p.station.canning.lots,0);
+  g.day+=7;
+  for(const r of accounts)Object.assign(r,{cash:90000,units:2});
+  const cash=g.company.cash, before=p.accounts.totals.sales;
+  packOrders(g);
+  const {lots,gross,wages,tax}=p.station.canning;
+  assert.ok(lots>0 && lots<=8);
+  assert.equal(gross,accounts.reduce((n,r)=>n+90000-r.cash,0));
+  assert.equal(tax,24*lots);
+  assert.equal(wages,240*lots);
+  assert.equal(g.company.cash-cash,gross-wages+tax);
+  assert.equal(p.accounts.totals.sales-before,gross);
+  assert.deepEqual(p.commerce.stock,{food:24-2*lots,water:24-2*lots});
+  packOrders(g);
+  assert.equal(p.station.canning.lots,lots);
+  const back=roundTrip(g);
+  assert.deepEqual(back.outposts.project.station.canning,p.station.canning);
+  assert.ok(g.outpostAction('station-rations').ok);
+  assert.equal(roundTrip(g).outposts.project.station.pauseCanning,true);
+  g.day+=7;
+  packOrders(g);
+  assert.equal(p.station.canning.lots,lots);
+  assert.ok(g.outpostAction('station-rations').ok);
+  p.protectStores=true;
+  p.stores.food=0;
+  p.commerce.stock.food=1;
+  g.day+=7;
+  packOrders(g);
+  assert.equal(p.station.canning.lots,lots);
+});
+
+test('ZK2 the rolling site account excludes capital and never invents missing months',async()=>{
+  const {loadAccounts,record,accountsView}=await import('../src/engine/FrontierAccounts.js');
+  const p={};
+  for(let i=1;i<=400;i++)record(p,i,'sales',i);
+  record(p,400,'watch',35);
+  record(p,400,'capital',100000);
+  const a=accountsView(p,400);
+  assert.equal(a.annual.days,365);
+  assert.equal(a.annual.net,365*218-35);
+  assert.equal(a.net,56*372.5-35);
+  assert.deepEqual(accountsView({accounts:loadAccounts(p.accounts,400)},400),a);
+  const old=loadAccounts({started:1,rows:p.accounts.rows.slice(-56)},400);
+  assert.equal(accountsView({accounts:old},400).annual.days,56);
+});
+
+test('ZK3 regional specialist competitors pay their operating costs from real orders and leave escrow alone',async()=>{
+  const {rivalWeek,deskTerms,loadSpecialistWork}=await import('../src/engine/SpecialistWork.js');
+  const g=newTestGame();
+  g.day=1400;
+  g.setupChoices={...g.setupChoices,tiered:true};
+  for(const a of Object.values(g.firmBooks))if(a.cash!==null)Object.assign(a,{cash:70000,units:2,wear:0});
+  const key='reach/surveyor',desk={day:g.day,completed:200,balance:42000,workDay:g.day,pressure:26};
+  g.specialistWork.accounts[key]=desk;
+  const balance=()=>Object.values(g.firmBooks).reduce((v,x)=>v+x.cash,0);
+  const before=balance();
+  rivalWeek(g);
+  const after=g.specialistWork.accounts[key];
+  assert.equal(after.rivalWins,1);
+  assert.equal(after.balance+after.rivalPaid,42000);
+  assert.equal(balance()-before,after.rivalPaid-Math.round(after.rivalPaid*.79));
+  rivalWeek(g);
+  assert.equal(g.specialistWork.accounts[key].rivalWins,1);
+  const loaded=loadSpecialistWork(g.specialistWork,g.day,null).accounts[key];
+  assert.equal(loaded.rival,after.rival);
+  assert.ok(deskTerms(g,'surveyor',loaded).discount>=8);
+  g.day+=182;
+  assert.equal(deskTerms(g,'surveyor',loaded).active,0);
+  rivalWeek(g);
+  assert.equal(g.specialistWork.accounts[key].rivalWins,1);
+});
+
+test('ZK4 overhauls reset service fatigue while older frames still wear faster',async()=>{
+  const {ageWearMultiplier:wear}=await import('../src/engine/ShipBuilder.js');
+  const hull={acquiredDay:1,ageYears:12};
+  assert.equal(wear(hull,1),1);
+  assert.ok(wear(hull,7301)>1.35);
+  hull.overhauledDay=7301;
+  assert.ok(wear(hull,7666)>1 && wear(hull,7666)<1.25);
+});
+
+test('ZK5 a contracted berth survives reload, discounts deliveries and expires without touching emergency funds',async()=>{
+  const {CHARTER_FEE}=await import('../src/engine/FrontierFreight.js');
+  const {freightChoices}=await import('../src/engine/CapitalPlan.js');
+  const {game,to}=freightTestColonies();
+  colonyLogisticsOffice(game);
+  let g=game;
+  const act=(k,args)=>g.frontierFreightAction(k,args);
+  assert.ok(act('post',{from:'slag-hook',to,good:'food',units:12}).ok);
+  play(g,1);
+  const book=()=>g.getFrontierFreightView();
+  const t=book().active.find(o=>o.good==='food'),b=t.bids[0];
+  const q={id:t.id,carrier:b.id};
+  assert.ok(!act('lease',q).ok);
+  assert.ok(act('fund',{amount:40000}).ok);
+  const before=strip(g.toSave());
+  const analysis=freightChoices(g,book(),t);
+  assert.deepEqual(strip(g.toSave()),before);
+  assert.ok(analysis.term && analysis.best.type!=='lease');
+  assert.ok(act('lease',q).ok);
+  assert.equal(g.frontierFreight.cash,40000-CHARTER_FEE);
+  assert.equal(g.frontierFreight.emergencyCash,0);
+  assert.ok(!act('lease',q).ok);
+  const reduced=book().active.find(x=>x.id===t.id).bids.find(x=>x.id===b.id);
+  assert.equal(reduced.fee,b.fee-b.saving);
+  assert.ok(act('award',q).ok);
+  g=roundTrip(g);
+  assert.equal(g.frontierFreight.lease.firm,b.id);
+  assert.equal(g.frontierFreight.active.find(x=>x.id===t.id).discount,b.saving);
+  play(g,14);
+  const lease=g.frontierFreight.lease;
+  assert.equal(lease.loads,1);
+  assert.ok(lease.saved>0 && lease.saved<=b.saving);
+  assert.equal(book().cashReport.unclassifiedHeld,0);
+  assert.equal(book().cashReport.unclassifiedFree,0);
+  assert.equal(book().cashReport.lease,CHARTER_FEE);
+  play(g,15);
+  assert.ok(lease.until<=g.day);
+  assert.equal(g.frontierFreight.emergencyCash,0);
+});
+
+test('ZK6 refinery competition uses a real bin and loses the urgency premium once supplied',async()=>{
+  const {shift,freshPlant}=await import('../src/engine/Industry.js');
+  const {saleQuote}=await import('../src/engine/Mining.js');
+  const g=newTestGame(),port='tern-kilns';
+  g.day=112;
+  const k=g.mining.kilns[port]=freshPlant(port);
+  k.line.tickets=20;
+  k.received=360;
+  k.line.lastDelivery=110;
+  assert.equal(saleQuote(g,'ember',port,48).shortage,9);
+  shift(g,port,k);
+  assert.equal(k.line.localOre,16);
+  shift(g,port,k);
+  assert.equal(k.line.localOre,16);
+  k.feed=32;
+  assert.equal(saleQuote(g,'ember',port,48).shortage,0);
+  const poor=freshPlant(port);
+  poor.received=360;
+  poor.line.lastDelivery=110;
+  poor.cash=10;
+  shift(g,port,poor);
+  assert.equal(poor.line.localOre,0);
+});
+
+test('ZK7 HQ distinguishes one profitable trip from a purchase that can survive delay and payroll',async()=>{
+  const {investment}=await import('../src/engine/CapitalPlan.js');
+  const g=newTestGame();
+  const f={fit:{best:{expires:g.day+4},profitable:2},wait:2,staff:{signing:200,missing:0},
+    budget:{cash:{upfront:80000,closing:500000}},comparison:{trip:2200,charter:0}};
+  assert.equal(investment(g,f).payback,37);
+  f.wait=8;
+  assert.equal(investment(g,f).payback,null);
+  f.wait=0;
+  f.comparison.trip=-12;
+  assert.match(investment(g,f).decision,/Pass/);
+  f.budget.cash.firstGap=2;
+  assert.match(investment(g,f).decision,/reserve/);
+  f.staff.missing=3;
+  assert.match(investment(g,f).decision,/Recruit/);
+});
+
+test('ZK8 a lease recommendation needs enough paid history and time for repeat crossings',async()=>{
+  const {freightChoices}=await import('../src/engine/CapitalPlan.js');
+  const g=newTestGame();
+  g.day=120;
+  g.company.cash=900000;
+  g.frontierFreight.cash=25000;
+  const t={from:'slag-hook',to:'veil-basin',bids:[{carrier:'A',id:'a',days:4,escrow:5000,saving:900,
+    trip:{cost:3750,delivery:0,sale:1000,commission:100,returnDays:1}}]};
+  const book={history:[],cash:25000};
+  assert.equal(freightChoices(g,book,t).best.type,'award');
+  for(let i=1;i<=4;i++)book.history.push({from:t.from,to:t.to,firm:'a',delivered:12,units:12,landed:g.day-i*6,due:g.day});
+  assert.equal(freightChoices(g,book,t).best.type,'lease');
+  t.bids[0].days=16;
+  assert.equal(freightChoices(g,book,t).best.type,'award');
+  t.bids[0].days=4;
+  g.colonySupply.budget.ceiling=100;
+  assert.equal(freightChoices(g,book,t).term,undefined);
+});
+
+test('ZK9 dry market requires food but never consumes a settlement’s drinking water',async()=>{
+  const {packOrders}=await import('../src/engine/PowerIndustry.js');
+  const {loadCommerce}=await import('../src/engine/FrontierCommerce.js');
+  const g=gridColony(),p=g.outposts.project;
+  g.day+=7-g.day%7;
+  p.online=true;
+  p.port='veil-ridge';
+  p.protectStores=false;
+  Object.assign(p.station,{visitors:true,workshop:true,staff:48,integrity:100});
+  Object.assign(p.colony,{population:16,approval:80,shortages:[],health:100,habitat:100});
+  p.commerce=loadCommerce(p,{enabled:true,stock:{food:12,water:0}});
+  for(const r of Object.values(g.firmBooks))if(r.cash!==null)Object.assign(r,{cash:80000,units:2,wear:0});
+  packOrders(g);
+  const n=p.station.canning.lots;
+  assert.ok(n>0 && n<=4);
+  assert.deepEqual(p.commerce.stock,{food:12-3*n,water:0});
+  assert.ok(p.station.canning.gross<=Math.floor(2250*.77)*n);
+  p.colony.shortages=['water'];
+  g.day+=7;
+  p.commerce.stock.food=40;
+  packOrders(g);
+  assert.equal(p.station.canning.lots,n);
+});
+
+test('ZK10 protected dry districts can polish used water twice without creating water',async()=>{
+  const {workDistricts}=await import('../src/engine/ColonyDistricts.js');
+  const g=gridColony(),c=g.outposts.project.colony;
+  for(const id of ['A1','A2']){
+    assert.ok(g.outpostAction('colony-district',id+':recycler').ok);
+    stockedDays(g,6);
+  }
+  c.population=18;
+  c.stock.water=0;
+  c.lastWaterUse=2;
+  c.waterFraction=0;
+  workDistricts(g,c,2,()=>{},false,false,true);
+  assert.equal(c.stock.water,1);
+  assert.equal(c.waterFraction,80);
+  workDistricts(g,c,2,()=>{},false,true,true);
+  assert.equal(c.stock.water,1);
+});
+
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });
 
 test('PH1 the lender needs a registered sighting, collectible collateral, and a finite budget', () => {

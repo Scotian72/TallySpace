@@ -61,6 +61,13 @@ export function loadStation(raw, project, s, rivals) {
     book.handled=amount(raw.handled,s.day*10);
     book.handlingIncome=amount(raw.handlingIncome,book.handled*10000);
   }
+  if(raw.pauseCanning===true)book.pauseCanning=true;
+  if(raw.canning){
+    const x=raw.canning, lots=amount(x.lots,s.day*2);
+    book.canning={lots, gross:amount(x.gross,lots*3000), wages:amount(x.wages,lots*240),
+      tax:amount(x.tax,lots*72), day:amount(x.day,s.day), last:amount(x.last,10),
+      customer:typeof x.customer==='string'?x.customer.slice(0,60):''};
+  }
   if(raw.dockSales)book.dockSales=amount(raw.dockSales,Math.max(0,Math.min((book.handled??0)*2,
     book.made-book.parts-book.manual-book.sold)));
   if(raw.provisionLots){
@@ -138,6 +145,13 @@ export function stationAction(s, project, action, note, pay) {
     return s.say('Station construction authorized. The depot will keep supplying the site during assembly.');
   }
   if (!station?.opened) return s.say('Open the station first.', false);
+  if(action==='station-rations'){
+    if(!project.colony?.opened)return s.say('Land the founding party first.',false);
+    if(station.pauseCanning)delete station.pauseCanning;
+    else station.pauseCanning=true;
+    return s.say(station.pauseCanning?'Ration packing paused. Other commerce continues.':
+      'Ration packing authorized for the next weekly market with surplus and paying customers.');
+  }
   if(action==='station-visitors'){
     if(station.visitors)delete station.visitors;
     else station.visitors=true;

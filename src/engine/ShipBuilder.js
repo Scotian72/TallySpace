@@ -191,7 +191,11 @@ const isRelic = (ship) => (ship.quirks ?? []).includes('Two-century-old systems'
 export const shipAge = (ship, day) => (isRelic(ship) ? Math.max(200, ship.ageYears ?? 0) : ship.ageYears ?? 0)
   + Math.max(0, (day - (ship.acquiredDay ?? day)) / 365);
 export const ageWearMultiplier = (ship, day) => {
-  const aged = isRelic(ship) ? 1 : 1 + Math.min(0.25, Math.max(0, (shipAge(ship, day) - 18) * 0.012));
+  // The restored derelict starts with a fresh service clock. A full overhaul
+  // resets accumulated fatigue, while an old frame retains its base wear.
+  const serviceYears=Math.max(0,day-(ship.overhauledDay||ship.acquiredDay||day))/365;
+  const fatigue=Math.min(.36,Math.max(0,serviceYears-8)*.018);
+  const aged = 1 + fatigue + (isRelic(ship)?0:Math.min(0.25, Math.max(0, (shipAge(ship, day) - 18) * 0.012)));
   if (!ship.overhauledDay) return aged;
   const remaining = Math.max(0, 1 - (day - ship.overhauledDay) / 365);
   return aged * (1 - 0.18 * remaining);

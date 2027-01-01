@@ -2893,6 +2893,7 @@ export default class GameSession {
     SurveyExpeditions.closeLost(this);
     Deep.closeDay(this);
     reviewCompanies(this);
+    Specialist.rivalWeek(this);
     Mining.miningDay(this);
     Outpost.supplyRegionalYards(this);
     ServiceRoutes.serviceDay(this);

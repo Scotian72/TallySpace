@@ -184,7 +184,7 @@ function financialOutlook(s, candidate, staff, quote, wait, berth, charter) {
     const onDelivery = cash;
     let firstGap = cash < 0 ? s.day + wait : null;
     for (const row of base.rows.slice(wait)) {
-      const ordinary = row.wages + row.dockFees + row.rent + (row.station ?? 0);
+      const ordinary = row.wages + row.dockFees + row.rent + (row.station ?? 0) + (row.service ?? 0);
       const addedBill = row.day >= firstBill && (row.day - firstBill) % 7 === 0;
       cash -= ordinary + idle + missingPay + (changesLoan ? (addedBill ? quote.weeklyPayment : 0) : row.loan);
       if (cash < 0) firstGap ??= row.day;

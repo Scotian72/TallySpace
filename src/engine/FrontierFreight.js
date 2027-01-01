@@ -15,6 +15,7 @@ import { ORE_FIELDS } from '../data/mining.js';
 import * as Blockade from './Blockade.js';
 import { exportFloor } from './ResourcePlan.js';
 import { reserveBalance } from './CashPlan.js';
+import { creditTransfer } from './CompanyEconomy.js';
 import { companyCanPost } from './CompanyMarket.js';
 import { chartKnown } from './Contacts.js';
 import { inputMarket, marketAllowance, marketCashflow, marketRoute, receivePlayerInputs } from './Demand.js';
@@ -54,11 +55,21 @@ export const newFreight = () => ({ cash: 0, emergencyCash: 0, cashRows: [], next
 const wallet = (emergency) => emergency ? 'emergencyCash' : 'cash';
 export const assignment = (s, id) => s.frontierFreight?.active.find((t) => t.ship === id) ?? null;
 export const touches = (s, port) => s.frontierFreight?.active.some((t) => t.from === port || t.to === port) ?? false;
-export function carrierBusy(s, id) {
+// One crewed charter berth for a named lane. The recurring fee reduction
+// applies only to the award using that berth, never to other ships in parallel.
+export const CHARTER_FEE=1800;
+const covers=(l,t)=>l && t && l.from===t.from && l.to===t.to;
+const reserved=(s,id)=>{
+  const l=s.frontierFreight.lease;
+  return l && l.firm===id && s.day<l.until &&
+    !s.frontierFreight.active.some(t=>t.firm===id && t.leaseStart===l.start && !t.landed) ? l : null;
+};
+export function carrierBusy(s, id, route=null) {
   const committed = s.frontierFreight.active.filter((t) => t.firm === id).length
     + Object.values(s.outposts.projects).reduce((sum, { tenders }) =>
       sum + (tenders?.active.filter((t) => t.firm === id).length ?? 0), 0);
-  return committed >= (carrierBerths[COMPANY_BY_ID[id]?.tier] ?? 1);
+  const slot=reserved(s,id);
+  return committed + Number(!!slot && !covers(slot,route)) >= (carrierBerths[COMPANY_BY_ID[id]?.tier] ?? 1);
 }
 
 function syncInbound(s) {
@@ -141,16 +152,24 @@ function bids(s, t, { ceiling = Infinity, minimum = t.units } = {}) {
   if (!path) return [];
   const service = [...new Set([t.from, t.to, ...[t.from, t.to].filter((port) => projectAt(s, port)).map((port) => shipRoute(port)[0])])];
   const localRegions = service.map((port) => systemById[port].region);
-  return carriers.filter(({ id, home, regions }) => (service.includes(home) || regions.some((region) => localRegions.includes(region)))
-    && companyCanPost(s, id, 'Freight') && !carrierBusy(s, id))
-    .sort((a, b) => Number(service.includes(b.home)) - Number(service.includes(a.home)))
-    .slice(0, R.bidders.length).flatMap(({ id, name: carrier }, pace) => {
+  const eligible=carriers.filter(({ id, home, regions }) => (service.includes(home) || regions.some((region) => localRegions.includes(region)))
+    && companyCanPost(s, id, 'Freight') && !carrierBusy(s, id,t))
+    .sort((a, b) => Number(service.includes(b.home)) - Number(service.includes(a.home)));
+  const board=eligible.slice(0,R.bidders.length);
+  const charter=eligible.find(c=>covers(reserved(s,c.id),t));
+  if(charter && !board.includes(charter))board.push(charter);
+  return board.flatMap(({ id, name: carrier }, pace) => {
+      const slot=reserved(s,id);
+      const leased=covers(slot,t);
+      if(leased)pace=slot.pace;
       const model = R.bidders[pace];
       const days = shippingDays(path, model.speed);
       const offer = (units) => {
-        const fee = Math.ceil((days * 295 + 45 * units) * model.fee);
+        const standard = Math.ceil((days * 295 + 45 * units) * model.fee);
+        const saving=Math.floor(standard*.32);
+        const fee=standard-(leased?saving:0);
         const material = purchase(s, t, units);
-        return { id, carrier, pace, fee, days, units, escrow: fee + Math.ceil(material * 1.25), quote: fee + material, protection: model.protection };
+        return { id, carrier, pace, fee, days, units, leased:!!leased, saving, escrow: fee + Math.ceil(material * 1.25), quote: fee + material, protection: model.protection };
       };
       let candidate = offer(t.units);
       if (candidate.escrow <= ceiling) return [candidate];
@@ -304,6 +323,11 @@ function outsideDay(s, t) {
   unload(s, t);
   const fee = Math.floor(t.fee * t.delivered / t.units * (s.day > t.due ? 0.8 : 1));
   charge(s, t, fee, 'freight');
+  const lease=s.frontierFreight.lease;
+  if(lease && t.leaseStart===lease.start && lease.firm===t.firm && t.delivered){
+    lease.loads++;
+    lease.saved+=Math.floor((t.fee+t.discount)*t.delivered/t.units*(s.day>t.due ? .8 : 1))-fee;
+  }
   t.spentAtLanding = t.spent;
   const carrier = COMPANY_CARRIERS[t.firm];
   if (carrier && s.demand[carrier.route]?.accounts[carrier.key] !== undefined) s.demand[carrier.route].accounts[carrier.key] += Math.floor(fee * 0.25);
@@ -589,6 +613,24 @@ export function freightAction(s, action, payload = {}, { standing = null, quiet 
     return reply(`${label(t)} canceled.`);
   }
   if (!t || t.phase !== 'open') return reply('Choose an open freight order.', false);
+  if(action==='lease'){
+    if(book.lease && (book.lease.until>s.day || book.active.some(x=>x.leaseStart===book.lease.start && !x.landed)))
+      return reply('Finish the current charter first.',false);
+    const bid=!availability(s,t) && bids(s,t).find(x=>x.id===payload.carrier);
+    if(!bid || budgetView(s).outside<CHARTER_FEE+bid.escrow-bid.saving)
+      return reply('Check the bid, freight funds and HQ spending limit before leasing.',false);
+    const site=projectAt(s,t.to)??projectAt(s,t.from);
+    book.lease={start:s.day,until:s.day+28,from:t.from,to:t.to,firm:bid.id,pace:bid.pace,loads:0,saved:0};
+    recordCash(book,s.day,'lease',CHARTER_FEE);
+    book.cash-=CHARTER_FEE;
+    spendRoutine(s,{standing:true},CHARTER_FEE);
+    site.spending+=CHARTER_FEE;
+    record(site,s.day,'freight',CHARTER_FEE);
+    s.trackFinance({otherExpense:CHARTER_FEE});
+    if(COMPANY_CARRIERS[bid.id])creditTransfer(s,bid.id,CHARTER_FEE);
+    else {const r=s.firmBooks[bid.id];r.cash+=CHARTER_FEE;r.sales+=CHARTER_FEE;}
+    return reply(bid.carrier+' reserved a crewed berth for 28 days. Award the cargo separately.');
+  }
   if (t.standing && t.standing !== standing) return reply('Let HQ award this route or pause it and post a manual order.', false);
   const blocker = availability(s, t);
   if (blocker) return reply(blocker, false);
@@ -616,6 +658,7 @@ export function freightAction(s, action, payload = {}, { standing = null, quiet 
     Object.assign(t, { units, firm: bid.id, emergency: Boolean(urgentAward), phase: 'pickup', awarded: s.day, eta: s.day + 1,
       path, drop: path.length - 1, escrow: bid.escrow, fee: bid.fee, pace: bid.pace, due: s.day + bid.days + R.pickupDays + 2,
       quote: tripQuote(s, t, bid, true) });
+    if(bid.leased)Object.assign(t,{leaseStart:book.lease.start,discount:bid.saving});
     book[pocket] -= bid.escrow;
   } else return reply('Choose a freight action.', false);
   const sender = projectAt(s, t.from);
@@ -715,7 +758,7 @@ export function freightView(s, withOffers = true) {
     returnText: t.returnLoad ? t.returnLoad.manifest.map(({ good, units }) => `${units} ${goodName(good)}`).join(', ') : null
   });
   return {
-    owned, stations, cash, emergencyCash: s.frontierFreight.emergencyCash, funds, limit: caps.units, goods: freightGoods, held: heldCash(s.frontierFreight),
+    lease:s.frontierFreight.lease??null,owned, stations, cash, emergencyCash: s.frontierFreight.emergencyCash, funds, limit: caps.units, goods: freightGoods, held: heldCash(s.frontierFreight),
     cashReport: cashReport(s.frontierFreight, s.day),
     active: active.map((t) => {
       const view = render(t);
@@ -766,6 +809,8 @@ function restore(s, row, closed) {
     spentAtLanding: Number.isSafeInteger(row.spentAtLanding) && row.spentAtLanding >= 0 && row.spentAtLanding <= safeInt(row.spent)
       ? row.spentAtLanding : null,
     path: [], step: 0, pickup: 0, drop: 0 };
+  if(t.firm && safeInt(row.leaseStart,s.day) && safeInt(row.discount,caps.budget))
+    Object.assign(t,{leaseStart:row.leaseStart,discount:row.discount});
   if (row.mill!=null) {
     if (typeof row.mill!=='string' || !Object.hasOwn(ORE_FIELDS,row.mill) || ORE_FIELDS[row.mill].port!==t.from ||
       t.good!=='metals' || t.staged || t.standing || (!closed && (!projectAt(s,t.to) ||
@@ -794,6 +839,11 @@ export function loadFreight(s, raw) {
   book.cash = safeInt(raw?.cash, caps.budget);
   book.emergencyCash = safeInt(raw?.emergencyCash, caps.budget - book.cash);
   book.cashRows = loadCashRows(raw?.cashRows, s.day);
+  const l=raw?.lease;
+  if(l && safeInt(l.start,s.day) && l.until===l.start+28 && paired(s,l.from,l.to) &&
+      carriers.some(c=>c.id===l.firm) && R.bidders[l.pace] && Number.isSafeInteger(l.pace))
+    book.lease={firm:l.firm,start:l.start,until:l.until,from:l.from,to:l.to,pace:l.pace,
+      loads:safeInt(l.loads,28),saved:safeInt(l.saved,28*caps.budget)};
   for (const [port, cash] of Object.entries(raw?.markets ?? {})) if (marketAt(s, port)) book.markets[port] = safeInt(cash, 15000);
   book.history = (Array.isArray(raw?.history) ? raw.history.slice(0, caps.archive) : []).flatMap((row) => restore(s, row, true) ?? []);
   const ids = new Set(book.history.map(({ id }) => id));

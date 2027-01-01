@@ -102,6 +102,7 @@ import { WATCHES, MESS, COMPLEMENTS } from '../data/shipCompanies.js';
 import { policies,populationReview,weeklyReview } from '../engine/CivicLife.js';
 import { componentFit, hullTier, HULL_LAYOUTS, HULL_TIERS } from '../data/hullTiers.js';
 import { BOARDING_ARMOUR, BOARDING_MODES, SURGE_CELL } from '../data/boardingGear.js';
+import { capitalPanel, charterPanel, specialistMarket } from './CapitalPanel.js';
 import { fleetAcquisition, usedWatch, yardComparison } from '../engine/YardComparison.js';
 import { assignmentCrew } from '../engine/AssignmentCrew.js';
 import { watches } from '../engine/FleetUtilization.js';
@@ -2571,7 +2572,7 @@ export default class UIController {
             </section>
           </div>
           <details><summary>Refinery orders and stock</summary><ul class="fleet-reports">
-            ${claim.outlets.map((offer) => `<li>${port(offer.port)} · pays ${money(offer.price)}/unit · bin adjustment ${signed(offer.pressure)}${offer.cut?` · credit squeeze −${offer.cut}%`:""} · ${offer.room} units of bin space · ${money(offer.cash)} to buy
+            ${claim.outlets.map((offer) => `<li>${port(offer.port)} · pays ${money(offer.price)}/unit · demand adjustment ${signed(offer.pressure)}${offer.shortage?' including +9 GT for idle racks':''}${offer.received>=360?' · competing ore every other week when orders need feed':''}${offer.cut?` · credit squeeze −${offer.cut}%`:""} · ${offer.room} units of bin space · ${money(offer.cash)} to buy
               ${offer.bid ? `<p>${profileLink('company', offer.bid.id, offer.bid.name)} offers +${money(offer.bid.rate)}/unit for up to ${offer.bid.units} ore while the bins are low. Requoted at delivery.</p>` : ''}
               <p class="subtext">${offer.feed}/${offer.capacity} ore in feed · ${offer.received} delivered · ${offer.output} ${esc(offer.product)} produced · ${money(offer.orders)} factory budget · ${esc(offer.line.blocked)}</p></li>`).join('')}
           </ul></details>
@@ -3313,7 +3314,7 @@ export default class UIController {
       <p>Opening ${money(report.openingFree)} available · ${money(report.openingHeld)} held</p>
       <p>Company transfers in ${money(report.funded)} · withdrawals ${money(report.withdrawn)}</p>
       <p>Escrow reserved ${money(report.reserved)} · released ${money(report.released)}</p>
-      <p>Cargo paid ${money(report.cargo)} · carrier freight paid ${money(report.carrier)}</p>
+      <p>Cargo paid ${money(report.cargo)} · carrier freight paid ${money(report.carrier)} · lease ${money(report.lease)}</p>
       <p>Closing ${money(report.closingFree)} available · ${money(report.closingHeld)} held</p>
       ${gap ? `<p class="warning">Unclassified movement · ${signed(report.unclassifiedFree)} available · ${signed(report.unclassifiedHeld)} held</p>` : ''}
       <p class="subtext">Return sales, return commissions, and company ship costs settle directly in company cash. This account tracks the restricted freight funds.</p></details>`;
@@ -3368,6 +3369,7 @@ export default class UIController {
         <p class="subtext">Ship surplus between your sites, buy from a public station, or sell to a station with funded demand. At least one end of the route must be yours.</p>
         <p>${money(book.cash)} available · ${money(book.held)} in escrow</p>
         ${this.freightCashSummary(book.cashReport)}
+        ${charterPanel(s,book,esc)}
         <div class="controls">${book.funds.map((cash) => control('fund|' + cash, 'Transfer ' + money(cash))).join('')}
           ${control('withdraw', 'Withdraw uncommitted freight funds', book.cash ? null : 'No available funds.')}</div>
         <form data-frontier-freight class="controls" aria-label="Post a network freight contract">
@@ -3382,7 +3384,7 @@ export default class UIController {
           <p>${line(t)}${t.mill?' · company metals from '+esc(ORE_FIELDS[t.mill].name):''} · order ${t.id} · due day ${t.due}</p>
           ${t.phase === 'open' ? `<p class="subtext">${esc(t.blocker ?? (t.sale ? 'Current buyer estimate ' + money(t.sale) : 'Waiting for award. Companies can bid the day after posting.'))}</p>
             ${this.freightBuyer(t.buyer)}
-            ${t.bids.length ? `<ul>${t.bids.map((bid) => `<li>${esc(bid.carrier)} · ${bid.days} flight days · about ${money(bid.quote)}
+            ${t.bids.length ? `<ul>${t.bids.map((bid) => `<li>${esc(bid.carrier)}${bid.leased?` · charter saves ${money(bid.saving)}`:""} · ${bid.days} flight days · about ${money(bid.quote)}
               ${control('award|' + t.id + '|' + bid.id, 'Award to ' + bid.carrier + ' · ' + money(bid.escrow) + ' escrow',
                 t.standing ? 'The logistics desk awards standing routes.' : bid.escrow > book.cash ? 'Fund the freight account.' : null)}
               ${this.freightArrival(bid)}${this.freightQuote(bid.trip)}</li>`).join('')}</ul>` : ''}
@@ -3449,13 +3451,24 @@ export default class UIController {
       ${control('industry-request|'+(item.requested?'cancel':item.id),item.requested?'Cancel materials request':active.industryRequest?'Replace orbital request':'Request orbital materials')}`;
   }
 
-  colonyCosts({trend,commerce,blockade},control){
+  colonyCosts({trend,commerce,blockade,accounts,station,colony},control){
     if(!trend?.current)return '';
     const {current:a,previous,change}=trend;
     const entries=[['Station',a.station],['Colony',a.colony],['Repairs',a.repairs],['Stores',a.supplies],['Freight',a.freight],['Guard',a.watch]];
     const bar=entries.map(([,amount],i)=>'<i class="cost-'+i+'" style="flex:'+amount+'"></i>').join('');
     const options=breakEven(a,commerce);
+    const year=accounts?.annual, cans=station?.canning;
     return `<section class="cost-window">
+      ${year?`<b>${year.days===365?'Rolling year':year.days+' days recorded'} · ${signed(year.net)}</b>
+        <small>${money(year.sales)} sales · ${money(year.freight)} freight · ${money(year.watch)} guard. ${year.net<0?money(-year.net)+' company subsidy needed.':'Operating costs covered.'} Excludes construction.</small>`:''}
+      ${station?.opened?`<details><summary>Flight ration workshop · ${station.pauseCanning?'paused':(cans?.lots??0)+' lots packed'}</summary>
+        <p>Every 7 days, visiting firms bid for sealed rations. ${colony?.profile?.melt===0?'Dry packs use 3 surplus food and earn 77% of the wet price. Buyers supply water.':'Each lot uses 2 surplus food and 2 surplus water.'} Each costs 240 GT in local wages before tax. Up to 10 lots per week.</p>
+        ${colony?.profile?.melt===0?'<small>Protect stores and prioritize local supply to hold five days of water for homes during nonessential shifts. Two staffed recyclers recover 90% of household use. Failed pumps stop recovery.</small>':''}
+        <p>Guard repair workshop ${station.workshop?'on':'off'} · carrier services ${station.visitors?'open':'closed'} · supply agreement ${commerce?.enabled?'open':'closed'}. All three must be active. Keep 24 orbital staff, healthy residents and a clear approach.</p>
+        <div class="controls">${control('station-rations',station.pauseCanning?'Resume weekly packing':'Pause weekly packing')}</div>
+        ${cans?`<p>Last market day ${cans.day} · ${cans.last} sold${cans.customer?' · last buyer '+esc(cans.customer):''}</p>
+          <small>Lifetime sales ${money(cans.gross)} · wages ${money(cans.wages)} · tax withheld ${money(cans.tax)} · ${signed(cans.gross-cans.wages+cans.tax)} before growing and transport costs.</small>`:''}
+      </details>`:''}
       <b>Site operations · <span class="window-days">days ${a.day}–${a.end}</span></b>
       <strong class="${a.net<0?'urgent':''}">${a.net<0?'Loss':'Surplus'} · ${money(Math.abs(a.net))}</strong>
       <span>${money(a.sales)} sales · ${money(a.costs)} costs</span>
@@ -3464,7 +3477,7 @@ export default class UIController {
       ${change!=null?'<small>'+money(Math.abs(change))+(change<0?' worse':change>0?' better':' change')+' than days '+previous.day+'–'+previous.end+'. Excludes construction.</small>':'<small>Excludes construction. Compare two full periods after 56 days.</small>'}
       ${commerce&&!commerce.enabled?`<small>${esc(commerce.buyer)} can buy surplus on return flights. Check the gap before assigning ships.</small>
         <div class="controls">${control('trade-agreement',commerce.opened?'Resume sales':'Open supply agreement',
-          commerce.opened&&!commerce.availableCash?'No uncommitted buyer funds':null)}</div>`:''}
+          null)}</div>`:''}
       ${options.length?`<details><summary>What could close the gap?</summary>
         <p>${esc(commerce.buyer)} · ${money(commerce.availableCash)} uncommitted</p>
         ${blockade.closed?'<p class="urgent">Blockade in force. Check passage before exporting.</p>':''}
@@ -3993,6 +4006,7 @@ export default class UIController {
         <div class="dispatch-fields"><label>Work desk <select id="commission-filter" data-action="commission-filter">
           ${Object.entries(offices).map(([id, label]) => `<option value="${id}" ${id === selectedOffice ? 'selected' : ''}>${esc(label)}</option>`).join('')}
         </select></label></div>
+        ${specialistMarket(s,selectedOffice,esc)}
         ${s.setupChoices?.tiered && ship.templateId !== 'skiff' && ['regional','shadow'].includes(selectedOffice) ? `
           <label>Mining and piracy terms <select id="commission-terms" data-action="commission-terms">
             <option value="standard" ${this.fullOnly ? '' : 'selected'}>Standard · advance and partial pay</option>
@@ -4467,11 +4481,12 @@ export default class UIController {
   }
 
   fleetAcquisitionPanel(s, scope) {
-    return expansionPanel(s,scope,this.marketSelection,esc)+this.purchaseForecast(s,scope);
+    const forecast=fleetAcquisition(s,{design:this.design,selection:this.acquisitionHull});
+    const review=scope==='hq'||s.fleet.length?capitalPanel(s,forecast,esc):'';
+    return review+expansionPanel(s,scope,this.marketSelection,esc)+this.purchaseForecast(s,scope,forecast);
   }
 
-  purchaseForecast(s,scope) {
-    const forecast = fleetAcquisition(s, { design: this.design, selection: this.acquisitionHull });
+  purchaseForecast(s,scope,forecast) {
     const heading = `<h2 id="${scope}-acquisition-title">Can we field the next ship?</h2>`;
     if (!forecast) return `<section class="panel" id="${scope}-acquisition" aria-labelledby="${scope}-acquisition-title" tabindex="-1">
       ${heading}<p>Dock at a shipyard to compare current hulls, local jobs and available crew.</p></section>`;

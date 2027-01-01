@@ -16,6 +16,9 @@ import { reserveBalance } from './CashPlan.js';
 import { buyBlocker, deliverGoods, holdUsed, normalStock, quote, receiveStock, reservedFor, sellBlocker, settleCargoSale } from './Trade.js';
 import { record } from './FrontierAccounts.js';
 import { boxedSurplus, outputReserve } from './ResourcePlan.js';
+import { COMPANIES, COMPANY_CARRIERS } from '../data/companies.js';
+import { BUSINESS } from '../data/companyEconomy.js';
+import { OUTPOST_SITES } from '../data/frontierOutpost.js';
 import { FRONTIER_COMMERCE } from '../data/frontierCommerce.js';
 import { closed as underBlockade } from './Blockade.js';
 import { loadHaul, haulAction, haulDay, haulView, freightRoom, receiveFreight } from './FrontierOutpost.js';
@@ -217,6 +220,59 @@ export function handleCargo(s,p,a,value){
   return true;
 }
 
+// A firm's launch orders cover one weekly pickup across the whole network.
+// Pack to order, so there is no unpaid inventory or speculative revenue.
+const buyers=COMPANIES.filter(c=>!COMPANY_CARRIERS[c.id] && c.tier!=='local');
+export function packOrders(s){
+  if(s.day%7)return;
+  const sites=Object.values(s.outposts.projects).filter(p=>p.commerce?.enabled &&
+    p.station?.workshop && !p.station.pauseCanning && p.station.canning?.day!==s.day && terminalCapacity(s,p));
+  if(!sites.length)return;
+  const week=s.day/7, cycle=businessCycle(s);
+  const bids=[];
+  for(const [index,c] of buyers.entries()){
+    const r=s.firmBooks[c.id];
+    if(!r || r.wear>=BUSINESS.serviceAt || r.units<2 || r.cash<50000 ||
+        (s.accords?.sanction?.target===c.id && s.accords.sanction.until>s.day))continue;
+    const demand=BUSINESS.demand[(week+index)%BUSINESS.demand.length];
+    if(demand<75+cycle.cut)continue;
+    const price=Math.round((1050+10*demand)*(1-cycle.cut/100));
+    const count=Math.min(r.units-1,Math.floor((r.cash-48000)/price));
+    if(count)bids.push({c,r,count,price});
+  }
+  bids.sort((a,b)=>b.price-a.price);
+  const orders=sites.map((_,i)=>{
+    const p=sites[(week+i)%sites.length],st=p.station;
+    const book=st.canning??={lots:0,gross:0,wages:0,tax:0};
+    Object.assign(book,{day:s.day,last:0,customer:''});
+    const dry=!OUTPOST_SITES[p.port].water;
+    const ingredients=dry ? Math.floor(boxedSurplus(p,'food')/3) :
+      Math.floor(Math.min(boxedSurplus(p,'food'),boxedSurplus(p,'water'))/2);
+    return {p,book,dry,room:Math.min(terminalCapacity(s,p),ingredients)};
+  });
+  // Rotate the first call between colonies and share the finite bids.
+  for(const {r,c,count,price} of bids){
+    const line=orders.find(x=>x.room>0);
+    if(!line)break;
+    const {p,book,dry}=line;
+    const n=Math.min(count,line.room),gross=n*(dry?Math.floor(price*.77):price),wages=n*240;
+    const tax=Math.floor(wages*(p.colony.tax==='high' ? .30 : p.colony.tax==='local' ? .10 : 0));
+    if(r.cash<gross)continue;
+    r.cash-=gross;
+    r.overhead+=gross;
+    p.commerce.stock.food-=(dry?3:2)*n;
+    if(!dry)p.commerce.stock.water-=2*n;
+    line.room-=n;
+    book.last+=n; book.lots+=n; book.gross+=gross; book.wages+=wages; book.tax+=tax;
+    book.customer=c.name;
+    s.company.cash+=gross-wages+tax;
+    s.trackFinance({income:gross,otherExpense:wages-tax});
+    record(p,s.day,'sales',gross);
+    record(p,s.day,'colony',wages-tax);
+    orders.push(orders.shift());
+  }
+}
+
 function industrialRound(s,explore){
   const b=s.powers;
   buyService(s,b);
@@ -405,6 +461,7 @@ function receiveOrder(s,t){
 const shippingDays = t => R.transit+(t.good==='metals'?R.smelt:0);
 export function powerDay(s,{explore=true}={}){
   haulDay(s);
+  packOrders(s);
   const b=s.powers;
   if(period(s.day)>b.round)industrialRound(s,explore);
   // Check before giving credit for today's shipment. A paid lot still arrives.

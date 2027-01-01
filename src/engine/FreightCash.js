@@ -1,6 +1,6 @@
 import { FRONTIER_COMMERCE } from '../data/frontierCommerce.js';
 
-const fields = ['funded', 'withdrawn', 'reserved', 'released', 'cargo', 'carrier'];
+const fields = ['funded', 'withdrawn', 'reserved', 'released', 'cargo', 'carrier', 'lease'];
 const oldest = (day) => Math.max(1, day - FRONTIER_COMMERCE.reportDays + 1);
 const amount = (n) => Number.isSafeInteger(n) && n >= 0 ? n : 0;
 const blank = () => Object.fromEntries(fields.map((key) => [key, 0]));
@@ -35,7 +35,7 @@ export function cashReport(book, day) {
   if (!first) return null;
   const totals = blank();
   for (const row of rows) for (const key of fields) totals[key] += row[key];
-  const free = first.free + totals.funded - totals.withdrawn - totals.reserved + totals.released;
+  const free = first.free + totals.funded - totals.withdrawn - totals.lease - totals.reserved + totals.released;
   const held = first.held + totals.reserved - totals.released - totals.cargo - totals.carrier;
   const closingHeld = heldCash(book);
   return { from: first.day, through: day, openingFree: first.free, openingHeld: first.held, ...totals,

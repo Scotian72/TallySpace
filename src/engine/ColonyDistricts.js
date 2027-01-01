@@ -167,15 +167,23 @@ export function addLocal(colony, good, units, pack = false) {
   return amount + extra;
 }
 
-export function workDistricts(s, colony, daily, note, pack, pumpDown) {
+function homeWater(colony,type,daily,rationed){
+  const essential=['farm','growbeds','yeast'].includes(type) && colony.stock.food<3*daily;
+  return rationed && !essential ? 5*daily : daily;
+}
+
+export function workDistricts(s, colony, daily, note, pack, pumpDown, rationed=false) {
   const service = staff(colony, s.day, pumpDown);
   const { assigned } = service;
   service.releases = [];
   // One shared waste stream, even when several recyclers are staffed.
   // Carry fractional output so a small settlement can still reclaim water.
-  const operating = colony.habitat>=R.districtMinimumHabitat &&
-    [...assigned].some(id=>D[colony.districts[id].type].reclaim);
-  const processed = operating ? colony.lastWaterUse*67 + (colony.waterFraction??0) : 0;
+  const stages=[...assigned].filter(id=>D[colony.districts[id].type].reclaim).length;
+  const operating=colony.habitat>=R.districtMinimumHabitat && stages>0;
+  // A staffed second pass on protected dry sites can polish more of the
+  // same wastewater. No ice, paused plants or input means no new supply.
+  const recovery=rationed && stages>=2 ? 90 : 67;
+  const processed = operating ? colony.lastWaterUse*recovery + (colony.waterFraction??0) : 0;
   if (operating) colony.waterFraction=processed%100;
   let wastewater = Math.floor(processed/100);
   for (const plot of PLOTS) {
@@ -195,7 +203,7 @@ export function workDistricts(s, colony, daily, note, pack, pumpDown) {
       if (since % model.cycle) continue;
       if (type === 'mine') {
         const units = Math.min(yields.ore,service.network.links[plot.id].remaining);
-        if (colony.health<55 || colony.shortages.length || stock.water<daily+model.water ||
+        if (colony.health<55 || colony.shortages.length || stock.water<homeWater(colony,type,daily,rationed)+model.water ||
             stock.parts<=model.partsUsed || colony.surfaceOre+units>R.quarry.storage) continue;
         stock.water-=model.water;
         stock.parts-=model.partsUsed;
@@ -209,7 +217,7 @@ export function workDistricts(s, colony, daily, note, pack, pumpDown) {
         continue;
       }
       if (!Object.keys(yields).some((good) => stock[good] < R.surface[good] || packRoom(colony, good, pack))) continue;
-      if (model.water && stock.water < daily + model.water) continue;
+      if (model.water && stock.water < homeWater(colony,type,daily,rationed) + model.water) continue;
       if (model.partsUsed && stock.parts <= model.partsUsed) continue;
       if (model.ore && colony.surfaceOre < model.ore) continue;
       if (millFull(colony,type,pack)) continue;
@@ -245,7 +253,7 @@ export function shiftPreview(colony,day,id,pumpDown=false) {
   return {gain:delta(after,before),lose:delta(before,after),used:after.used,watts:after.network.used};
 }
 
-export function districtView(s, colony, melt, pumpDown, online = true, packing = false) {
+export function districtView(s, colony, melt, pumpDown, online = true, packing = false, rationed=false) {
   const { available, used, assigned, network } = staff(colony, s.day, pumpDown);
   const reserve = reserveBalance(s);
   const blockers = Object.fromEntries(types.map((type) => [type, districtBlocker(s, colony, type, melt, reserve)]));
@@ -261,7 +269,7 @@ export function districtView(s, colony, melt, pumpDown, online = true, packing =
     const model = D[value?.type];
     let waiting = '';
     if (eta && eta<=s.day && assigned.has(plot.id)) {
-      if (model.water && colony.stock.water < Math.ceil(colony.population/9)+model.water) waiting='Water reserved for homes';
+      if (model.water && colony.stock.water < homeWater(colony,value.type,Math.ceil(colony.population/9),rationed)+model.water) waiting='Water reserved for homes';
       else if (model.partsUsed && colony.stock.parts<=model.partsUsed) waiting='Needs spare parts';
       else if (model.ore && colony.surfaceOre<model.ore) waiting='Waiting for ore';
       else if (model.metalInput && colony.stock.metals<=model.metalInput) waiting='Waiting for metals';

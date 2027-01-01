@@ -7,10 +7,12 @@ const amount = (value) => Number.isSafeInteger(value) && value >= 0 ? value : 0;
 const row = (day, raw) => ({ day, ...Object.fromEntries(fields.map((field) => [field, amount(raw?.[field])])) });
 
 export function loadAccounts(raw, today) {
-  const first = Math.max(1, today - R.reportDays + 1);
+  const first = Math.max(1, today - 364);
   const rows = [];
-  for (const item of Array.isArray(raw?.rows) ? raw.rows.slice(-R.reportDays) : []) {
-    if (!Number.isSafeInteger(item?.day) || item.day < first || item.day > today || rows.some(({ day }) => day === item.day)) continue;
+  const seen = new Set();
+  for (const item of Array.isArray(raw?.rows) ? raw.rows.slice(-365) : []) {
+    if (!Number.isSafeInteger(item?.day) || item.day < first || item.day > today || seen.has(item.day)) continue;
+    seen.add(item.day);
     rows.push(row(item.day, item));
   }
   rows.sort((a, b) => a.day - b.day);
@@ -21,7 +23,10 @@ export function loadAccounts(raw, today) {
     totals.capital = Math.max(totals.capital, amount(raw?.capital));
   }
   const upkeepSince = Number.isSafeInteger(raw?.upkeepSince) && raw.upkeepSince > 0 && raw.upkeepSince <= today ? raw.upkeepSince : null;
-  return { started, totals, rows, upkeepSince };
+  // Older saves kept only 56 days. Don't report missing months as zero costs.
+  const historyFrom = Number.isSafeInteger(raw?.historyFrom) && raw.historyFrom>=started && raw.historyFrom<=today
+    ? raw.historyFrom : Math.max(started,today-R.reportDays+1);
+  return { started, totals, rows, upkeepSince, historyFrom };
 }
 
 export function trackUpkeep(project, day) {
@@ -32,7 +37,7 @@ export function trackUpkeep(project, day) {
 export function record(project, day, field, value) {
   if (!value) return;
   const book = project.accounts ??= loadAccounts(null, day);
-  const first = day - R.reportDays + 1;
+  const first = day - 364;
   while (book.rows[0]?.day < first) book.rows.shift();
   if (book.rows.at(-1)?.day !== day) book.rows.push(row(day));
   book.rows.at(-1)[field] += value;
@@ -90,7 +95,13 @@ export function accountsView(project, today) {
   }
   const costs = operatingCosts(totals);
   const lifetimeNet = book.totals.sales - operatingCosts(book.totals);
-  return { ...totals, today, costs, net: totals.sales - costs, cashAfterCapital: totals.sales - costs - totals.capital,
+  const since=Math.max(book.historyFrom??book.started,today-364);
+  const annual={days:today-since+1,net:0,freight:0,watch:0,sales:0};
+  for (const line of book.rows) if(line.day>=since && line.day<=today){
+    annual.net+=line.sales-operatingCosts(line);
+    for(const key of ['sales','freight','watch'])annual[key]+=line[key];
+  }
+  return { ...totals, today, annual, costs, net: totals.sales - costs, cashAfterCapital: totals.sales - costs - totals.capital,
     started: book.started, upkeepSince: book.upkeepSince, recordedBuild: book.totals.capital, lifetimeNet,
     lifetimeAfterCapital: lifetimeNet - book.totals.capital };
 }

@@ -267,6 +267,7 @@ Each phase is playable on its own. Saves carry forward.
 | v3.7.56 | [Relief ships](SUPPLY-COVER.md) | Cover one pickup during an overhaul, fund another company or try to make the window yourself. |
 | v3.7.57 | [Supply negotiations](RENEGOTIATION.md) | Weigh rates, fuel and collection time against the buyer’s cash and a competing carrier. |
 | v3.7.58 | [HQ replacement work](ROUTE-RECOVERY.md) | Set limits before a buyer leaves. Find other funded work and measure the cost of recovery. |
+| v3.8.4 | [Operating a diversified company](CAPITAL-v3.8.4.md) | Compare buying, repositioning and hiring capacity. Compete for regional work, protect people from shortages and sell processed supplies. |
 | v3.8.3 | [Fleet and colony balance](BALANCE-v3.8.3.md) | Price the crew before buying a hull, sell spares to passing carriers and keep dry settlements supplied. |
 | v3.8.2 | [Settlement construction](SETTLEMENT-v3.8.2.md) | Divide a working fleet between earning, defence and deliveries for a multi-year build. |
 | v3.8.1 | [Local authority](BALANCE-v3.8.1.md) | Maintain a staffed port, earn fees from industrial carriers and decide how much an isolated captain or governor may spend. |

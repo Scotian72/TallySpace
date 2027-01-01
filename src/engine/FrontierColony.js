@@ -412,7 +412,8 @@ function advanceCommunity(s, project, colony, note) {
   const pack = Boolean(project.commerce?.enabled && !colony.shortages.length);
   const pumpDown = project.incidents?.local?.kind === 'pump';
   Districts.addLocal(colony, 'water', pumpDown ? Math.floor(ground.melt / 2) : ground.melt, pack);
-  const serviceDay = Districts.workDistricts(s, colony, daily, note, pack, pumpDown);
+  const rationed=!ground.melt && project.protectStores && colony.localFirst;
+  const serviceDay = Districts.workDistricts(s, colony, daily, note, pack, pumpDown, rationed);
   const exposed = Planet.airDay(colony, serviceDay.network, serviceDay.assigned, serviceDay.releases, note);
   const clinic = s.day >= colony.nextClinic;
   const service = s.day >= colony.nextService;
@@ -443,12 +444,12 @@ function advanceCommunity(s, project, colony, note) {
   Ecology.advance(colony,s.day,note,serviceDay.assigned);
   if (!wasShort && short.length) note(`The colony reported shortages of ${short.map((good) => GOODS[good].short.toLowerCase()).join(', ')}. Check the orbital deliveries and surface shuttle.`);
   if (wasShort && !short.length) note('Surface stocks recovered. All resident supply orders are being met.');
-  if (s.day >= colony.nextFarm && stock.water >= daily + R.farm.water && colony.habitat >= 50) {
+  if (s.day >= colony.nextFarm && stock.water >= (rationed && stock.food>=3*daily ? 5*daily : daily) + R.farm.water && colony.habitat >= 50) {
     const harvest = Math.min(colony.health < 25 ? Math.floor(R.farm.food / 2) : R.farm.food, R.surface.food - stock.food);
     if (harvest) { stock.water -= R.farm.water; Districts.addLocal(colony, 'food', harvest); colony.foodGrown += harvest; colony.nextFarm = s.day + R.farm.days; }
   }
   if (!colony.quarry || colony.health < 55 || colony.habitat < 65 || short.length || s.day < colony.nextQuarry
-    || stock.water < daily + R.quarry.water || stock.parts < 2 || colony.surfaceOre + ground.ore > R.quarry.storage) return;
+    || stock.water < (rationed ? 5*daily : daily) + R.quarry.water || stock.parts < 2 || colony.surfaceOre + ground.ore > R.quarry.storage) return;
   stock.water -= R.quarry.water;
   stock.parts -= R.quarry.parts;
   colony.surfaceOre += ground.ore;
@@ -548,7 +549,7 @@ export function colonyView(s, project, protectedWatch) {
   return { ...colony, orbitalUse:orbitalUse(project), ecology:Ecology.view(s,project), kitModel:colony.kit ? buildings[colony.kit] : null, works:Planet.view(s,project), profile: ground, bills: R, programme, readyToBuild: assemblyBlocker(s, project, quote), landingBlocker: landingBlocker(s, project),
     permit: s.campaignPace === 'long' && !colony.opened ? { blocker: settlementPermit(s, project),
       operatingDays: Math.min(STATION_WATCH_DAYS, project.station.operatingDays ?? 0), target: STATION_WATCH_DAYS } : null,
-    capacity: Districts.capacity(colony, s.day), zoning: colony.opened ? Districts.districtView(s, colony, ground.melt, project.incidents?.local?.kind === 'pump', project.online, project.commerce?.enabled) : null,
+    capacity: Districts.capacity(colony, s.day), zoning: colony.opened ? Districts.districtView(s, colony, ground.melt, project.incidents?.local?.kind === 'pump', project.online, project.commerce?.enabled, !ground.melt && project.protectStores && colony.localFirst) : null,
     oreHeld: Math.min(colony.surfaceOre, Districts.oreReserve(colony)),
     isolationDays: colony.isolation ? s.day - colony.isolation.started : 0,
     isolationShortages: colony.isolation ? colony.shortageDays - colony.isolation.shortageDays : 0,

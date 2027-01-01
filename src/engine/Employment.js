@@ -211,11 +211,14 @@ export function labourDay(s){
   if(s.day%lifeRules.introductions||people.some(r=>r.c.outsideOffer))return;
   if(referralRound(s,people)||s.day%rules.reviewInterval)return;
   const net=network(s);
+  // Large employers attract headhunters. Only open terms can be targeted.
+  const headhunt=s.fleet.length>=4 && s.day>730;
   const candidates=people.flatMap(({c,entry,ship})=>{
     if(!eligible(s,c))return [];
     const life=lifeView(s,c,net);
     const current=payroll(s,c,entry);
-    const wage=Math.min(MAX,Math.round(marketWage(c)*1.12));
+    const premium=headhunt && (ship.captain===c || c.level>=6) ? (s.fleet.length>=9 ? .22 : .12) : 0;
+    const wage=Math.min(MAX,Math.round(marketWage(c)*(1.12+premium)));
     const pull=(wage/current-1)*100+(60-c.morale)*.45+(60-c.loyalty)*.55+(c.greed-50)*.25-life.fit;
     if(wage<=current||pull<9)return [];
     const roll=hashString(s.rng.seed+'|'+s.day+'|'+c.appearance.seed)%100;

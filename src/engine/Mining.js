@@ -211,11 +211,15 @@ export function saleQuote(s, id, port, available, ahead = 0, pledged = 0, saleDa
   const current = kiln(s, port);
   // A forecast consumes only its shadow copy. Real bids settle on delivery.
   const state = ahead ? { ...current, feed: Math.min(spec.bin, current.feed + ahead),
-    cash: Math.max(0, current.cash - ahead * Math.ceil(75 + ORE_FIELDS[id].grade / 2 + 32 + 10)) } : current;
+    cash: Math.max(0, current.cash - ahead * Math.ceil(75 + ORE_FIELDS[id].grade / 2 + 32 + 10 + 9)) } : current;
   const room = spec.bin - state.feed;
   const goodwill = (s.standingAt(port) - 45) / 10 + (standingWith(s, ownerOf(s, port)) - 50) / 12;
   const cut=businessCycle(s,saleDay).cut;
-  const pressure=Math.round(42*room/spec.bin)-10;
+  // Pay for just-in-time delivery when recent orders exhausted both
+  // feed and kits. The premium vanishes as soon as supply catches up.
+  const shortage=state.received>=360 && state.line?.tickets>0 &&
+    state.line.stock<=2 && state.feed<spec.smelt ? 9 : 0;
+  const pressure=Math.round(42*room/spec.bin)-10+shortage;
   const price=Math.round((75+ORE_FIELDS[id].grade/2+pressure+goodwill)*(1-cut/100));
   // Keep enough cash to process the ore already paid for, including this load.
   const spendable = Math.max(0, state.cash - state.feed * RULES.processCost);
@@ -223,7 +227,7 @@ export function saleQuote(s, id, port, available, ahead = 0, pledged = 0, saleDa
   const bid = oreBid(s,port,state);
   if (bid) bid.units = Math.max(0, bid.units - pledged);
   const premium = bid ? Math.min(units,bid.units)*bid.rate : 0;
-  return { port, room, price, cut, pressure, units, bid, premium, total: units * price + premium, ...state, line: worksView(s, port, state), capacity: spec.bin, product: spec.product };
+  return { port, room, price, cut, pressure, shortage, units, bid, premium, total: units * price + premium, ...state, line: worksView(s, port, state), capacity: spec.bin, product: spec.product };
 }
 
 function sell(s, id, claim, cargo, port, channel, entry = null) {
