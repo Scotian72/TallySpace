@@ -10,7 +10,9 @@ export const CAREER_RULES = {
 
 export const newCareer = () => ({ watches: 0, duties: {}, captains: [], commandJobs: 0, reliability: 50, xp: [], service: [], qualifiedOn: null, credentials: {}, courses: 0, trainedOn: null, course: null, lastCommand: null });
 
+import {districts} from './cluster.js';
 export const TRAINING_PORTS = {
+  ...Object.fromEntries(districts.map(d=>[d.id+'-a',{name:d.name+' Technical College',skill:d.key==='tendu'?'navigation':'engineering',days:4,fee:1280}])),
   'new-canaan': { name: 'Canaan Dispatch School', skill: 'command', days: 3, fee: 900 },
   'arclight-yard': { name: 'Arclight Public Workshops', skill: 'engineering', days: 3, fee: 850 },
   'kejik-gate': { name: 'Kejik Approach School', skill: 'navigation', days: 3, fee: 950 },

@@ -1,4 +1,4 @@
-// Compare broker choices after the day-94 loss. The historical options
+// Compare broker choices after the day-132 loss. The historical options
 // replay the older day-23 scenario on the v3.7.15 engine.
 // No cash, crew, ship or damage edits. Bot seeds change the later simulation.
 import assert from 'node:assert/strict';
@@ -8,11 +8,11 @@ import GameSession from '../src/engine/GameSession.js';
 
 const historical=process.argv.some(x=>['--historical','--stranded','--matrix'].includes(x));
 const start = newDerelictGame({
-  seed:historical?372324:372359, tiered:true, pacing:'long', difficulty:'normal',
+  seed:historical?372324:372403, tiered:true, pacing:'long', difficulty:'normal',
   archetypeId:'ex-navy-officer', commandStyle:'Measured',
   friend:{name:'Ari North', specialty:'navigator', pronouns:'she'}
 });
-const run = new AutoplayBot({ snapshot:start.toSave(), seed:historical?872324:872359, style:'reckless', workPolicy:'mixed' });
+const run = new AutoplayBot({ snapshot:start.toSave(), seed:historical?872324:872403, style:'reckless', workPolicy:'mixed' });
 const s = run.session;
 let landing;
 const fight = s.combatRound.bind(s);
@@ -21,7 +21,7 @@ s.combatRound = (...args) => {
   if (s.comeback.ashore && !landing) landing = JSON.stringify(s.toSave());
   return result;
 };
-assert.deepEqual(run.run(historical?23:94).invariantFailures,[]);
+assert.deepEqual(run.run(historical?23:133).invariantFailures,[]);
 assert.ok(landing, 'The fresh career no longer reaches this loss. Check the seed before comparing results.');
 const reload = () => GameSession.fromSave(JSON.parse(landing));
 const ashore = reload();
@@ -36,7 +36,11 @@ for (const action of ['rent','finance','buy']) {
     assert.equal(g.getWageArrears().total,0);
     console.log('Cleared',owed,'GT in back wages before borrowing.');
   }
-  while (action !== 'rent' && g.brokerView().funds < (action === 'buy' ? 27000 : 5400)) {
+  // Keep a 3,000 GT hiring and fuel reserve at Hollow Drift. With only the
+  // deposit in hand the available contracts may need more fit hands.
+  const deposit=action==='buy'?27000:action==='rent'?3600:5400;
+  const target=historical?(action==='rent'?0:deposit):deposit+3000;
+  while (g.brokerView().funds < target) {
     assert.ok(g.comeback.jobs < 20);
     assert.ok(g.careerAction('sign',g.brokerView().offers[0].firm).ok);
     g = GameSession.fromSave(JSON.parse(JSON.stringify(g.toSave())));

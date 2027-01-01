@@ -1,5 +1,6 @@
 // The outer chart keeps old ports and primary crossings intact. Each local lane
 // has its own encounter location. Some longer approaches add a second site.
+import {clusterSectors,clusterGates} from './cluster.js';
 const layouts = {
   fan: [[92, 170], [228, 70], [233, 308], [443, 104], [368, 214], [505, 310]],
   arc: [[106, 256], [203, 102], [257, 310], [444, 76], [365, 195], [509, 258]],
@@ -183,7 +184,7 @@ const siteId = (region, station) => region + '-' + station;
 const slug = (name) => name.toLowerCase().replace(/[^a-z]+/g, '-');
 
 export function outerRegions(station) {
-  return sectors.map(({ layout, stations: stops, lanes: routes, work, ...region }) => {
+  return [...sectors,...clusterSectors()].map(({ layout, stations: stops, lanes: routes, work, ...region }) => {
     const areas = [];
     const lanes = routes.map(([from, to, ...places]) => {
       const keys = [];
@@ -218,6 +219,7 @@ export function outerGates(gate) {
     gate('blanket-highwater', 'winter-span-blanket', 'brine-march-lock', [477, 39, 'Brine March'], [30, 148, 'Winter Span'], 2),
     gate('choir-shear', 'iron-choir-choir', 'vane-chain-shear', [550, 107, 'Vane Chain'], [29, 271, 'Iron Choir'], 2),
     gate('brine-bond', 'brine-march-baffle', 'breakwater-bond', [554, 208, 'Breakwater'], [25, 119, 'Brine March']),
+    ...clusterGates(gate),
     gate('vane-bond', 'vane-chain-press', 'breakwater-bond', [551, 161, 'Breakwater'], [37, 263, 'Vane Chain'])
   ];
 }

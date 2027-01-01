@@ -1,5 +1,6 @@
 // The supplier, customer and each input address are actual markets. Roles in a
 // corridor identify the incumbent, a local substitute and a third bidder.
+import {corridors} from './cluster.js';
 const corridor = (id, region, from, to, good, market, input, firms) =>
   ({ id, region, from, to, good, ...market, input, firms });
 
@@ -107,7 +108,8 @@ export const OUTER_CORRIDORS = [
       ['kettle-water-carriers', 'Kettle Water Carriers', 'regional', 'Tank freight and refinery supplies', 'breakwater-kettle'],
       ['truce-relief-launches', 'Truce Relief Launches', 'local', 'Medical and household supplies', 'breakwater-truce'],
       ['breakwater-bonded-line', 'Breakwater Bonded Line', 'interregional', 'Commercial freight and relief convoys', 'breakwater-bond']
-    ])
+    ]),
+  ...corridors
 ];
 
 export const OUTER_DEMAND_ROUTES = OUTER_CORRIDORS.map(({ input, firms, ...route }) => ({

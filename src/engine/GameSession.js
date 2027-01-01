@@ -1,3 +1,4 @@
+import {supportsPoweredEquipment as habitatPower} from './ShipPower.js';
 import {restoreOutfit} from './Provisioning.js';
 import { validColours } from '../data/shipColours.js';
 import { readWatch, changeWatch } from './WatchPolicy.js';
@@ -2838,6 +2839,7 @@ export default class GameSession {
         fatigueRange: [2, 6],
         fatigueMultiplier: modeFatigue * modValue(mods, 'fatigueMult') * modValue(personal, 'fatigueMult'),
         isOperating: !docked && c.isFit,
+        habitat:ship.modules?.includes('mixed-habitat') && habitatPower(ship),
         moralePenaltyMultiplier: ship.fuel > 0 ? 1 : 1.8,
         shipIntegrity: ship.integrity,
         fatigueMoraleMult: modValue(personal, 'fatigueMoraleMult')

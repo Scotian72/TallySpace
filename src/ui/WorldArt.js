@@ -275,7 +275,7 @@ export function symbol(p){
 // Labels use a separate layout from the game data. Several of the original
 // coordinates were closer than one button width, especially surveyed regions.
 const columns=[
-  ['reach'],['shoals'],['pilgrim-chain','cinder-belt','glasswake','vane-chain'],
+  ['latchkey','reach','pinion'],['silkfen','rainvault','shoals','tidelens'],['pilgrim-chain','cinder-belt','glasswake','vane-chain'],
   ['loam-crown','charter-marches','cinder-veil','basalt-reaches','quiet-meridian','mirror-basin','rime-expanse'],
   ['ashfall-verge','juniper-sound','anchor-fens','iron-choir','signal-reach','gloam-tract'],
   ['brine-march','winter-span','longward','breakwater','tessaran-roads','foundry-shadow'],

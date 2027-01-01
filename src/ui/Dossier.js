@@ -80,6 +80,8 @@ function entryCrew(s,row){
   return row.entry?s.fleetView(row.entry).activeCrew():[];
 }
 
+import {supportsPoweredEquipment} from '../engine/ShipPower.js';
+import {frames,frameOf,communities} from '../data/communities.js';
 import {personalQuote} from '../engine/Provisioning.js';
 
 function supplies(s,c,esc){
@@ -87,7 +89,19 @@ function supplies(s,c,esc){
   if(!q)return '';
   const {spec,stock,kit,food,discount,kitBlocker,foodBlocker}=q;
   const i=s.company.crew.indexOf(c);
-  return `<details><summary>Personal supplies · ${stock} duty days${c.outfit?' · '+spec.kit:''}</summary>
+  const bio=communities[c.species];
+  const draw=s.ship.modules?.includes('mixed-habitat')&&supportsPoweredEquipment(s.ship)?1:2;
+  const access=i>=0&&!s.ship.travelPlan&&s.hasShipyard();
+  return `${bio&&!c.specialistId?`<small>Typical lifespan ${bio.life} years · ${bio.trade}</small>`:''}
+    ${c.species==='mubb'?`<details><summary>${frameOf(c).name} frame · ${c.frameCharge?Math.ceil(c.frameCharge/draw)+' duty days':'manual controls'}</summary>
+      <div class="people-id">${avatar({...c,showPilot:true},96)}<p>${esc(c.name)} · 6 inches tall. The utility frame provides +4% logistics when a powered frame runs down.</p></div>
+      <p>Fit a replacement at a shipyard on the flagship. The old frame goes back to the guild. A service lasts 90 duty days, or 180 in a powered mixed habitat.</p>
+      ${Object.entries(frames).filter(([key])=>key!=='utility').map(([key,f])=>{
+        const cost=c.frame===key?620:f.price;
+        return `<button type="button" data-action="mubb-frame" data-arg="${i}|${key}" ${!access||cost>s.company.cash||c.frame===key&&c.frameCharge===180?'disabled':''}>${c.frame===key?'Service ':'Fit '}${f.name} · +${Math.round(f.gain*100)}% ${f.skill} · ${money(cost)}</button>`;
+      }).join('')}
+    </details>`:''}
+    <details><summary>Personal supplies · ${stock} duty days${c.outfit?' · '+spec.kit:''}</summary>
     <p>${spec.food} reduces fatigue by 1 per duty day alongside normal ship stores. ${spec.kit} adds 6 percentage points to ${spec.role} effectiveness before strain.</p>
     ${i<0?'Transfer to the flagship to restock.':`<small>${spec.council} · ${discount?discount+'% port discount':'import prices'}</small>
     <div class="controls">

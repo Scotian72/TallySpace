@@ -68,7 +68,7 @@ function sprite(slot,id) {
     if(n===3){nozzle(3,7,red,4);nozzle(9,12,amber,3);}
     if(n===5){nozzle(3,18,cyan,5);nozzle(7,10,mint,2);}
   } else if(slot==='hold'){
-    const cargo=[silver,amber,cyan,mint,rust,'#b18a6c',amber,cyan,mint][n];
+    const cargo=[silver,amber,cyan,mint,'#fb8bab','#6684ee','#a6c955',rust,'#b18a6c',amber,cyan,mint][n];
     if(id==='bonded'){
       tile(3,3,18,18,steel);tile(6,6,12,12,slate);
       port(12,12,5,amber);rect(3,5,2,5,mint);rect(3,14,2,5,mint);
@@ -213,6 +213,12 @@ export function specialistIcon(id){
       rack(x,6,5,12,gas?cyan:amber);
       box(x+1,gas?14:9,3,2,steel);
     }
+  }else if(['mixed-habitat','silkSeal','dewTrap','tideScope','microJaw','latchFrame'].includes(id)){
+    const n=['mixed-habitat','silkSeal','dewTrap','tideScope','microJaw','latchFrame'].indexOf(id);
+    const c=[cyan,red,mint,violet,amber,rust][n];
+    rack(2,4,20,17,slate);rack(5,6,14,12,shadow);
+    for(let i=0;i<3;i++){const h=4+(n+i)%4;box(7+i*4,16-h,2,h,c);box(7+i*4,15-h,2,1,silver)}
+    box(4,3,16,2,c);box(15,19,4,1,bone);
   }else return '';
   return '<svg class="fit-icon" aria-hidden="true" viewBox="0 0 24 24" shape-rendering="crispEdges">'+pixels(m)+'</svg>';
 }

@@ -3112,7 +3112,10 @@ export default class UIController {
       const core=Derelict.coreView(s);
       const research=core?`<details><summary>Whalom systems · ${core.level} of 3 recovered</summary>
         <p>Only this hull can use the original governor. You can fly while the yard studies its records.</p>
-        <ol>${Derelict.whalomStages.map((step,i)=>`<li>${step.name} · ${i<core.level?'Online':money(step.price)+' / '+step.days+' days'}<br>${step.effect}</li>`).join('')}</ol>
+        <p>${d.witnessDay!=null?esc(Derelict.account):'Drom Toruk at Bent Keel Yard in the Iron Choir remembers the withdrawal.'}
+        ${!(d.core?.stage>=2)?' His testimony saves 12,000 GT on the drive tables.':''}</p>
+        ${core.canListen?'<button type="button" data-action="hear-witness">Ask Drom what he saw</button>':''}
+        <ol>${core.steps.map((step,i)=>`<li>${step.name} · ${i<core.level?'Online':d.core?.stage===i+1?'In progress':money(step.price)+' / '+step.days+' days'}<br>${step.effect}</li>`).join('')}</ol>
         ${core.blocker?`<p>${esc(core.blocker)}</p>`:`<button type="button" data-action="study-core" ${s.isOver?'disabled':''}>${core.step.name} · ${money(core.step.price)}</button>`}
         </details>`:'';
       const computer = d.status === 'rescued' && !Derelict.systemDone(s, 'computer')

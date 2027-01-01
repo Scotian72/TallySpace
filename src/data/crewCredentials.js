@@ -1,6 +1,8 @@
 export const FIELD_ASSESSMENT = { required: 2, odds: 2, xp: 12 };
 
+import {districts} from './cluster.js';
 export const CREDENTIALS = {
+  ...Object.fromEntries(districts.map(d=>[d.id+'-a',{title:d.name+' Logistics',jobs:['Freight',d.key==='tendu'?'Survey':d.key==='proti'?'Emergency Delivery':'Salvage Lead']}])),
   'new-canaan': { title: 'Civil Freight Dispatch', jobs: ['Freight', 'Passenger'] },
   'arclight-yard': { title: 'Yard Recovery and Cutting', jobs: ['Salvage Lead', 'Scrapping'] },
   'kejik-gate': { title: 'Gate Approach Navigation', jobs: ['Scouting', 'Survey'], sweep: true },

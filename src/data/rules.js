@@ -172,6 +172,7 @@ export const MODULES = {
   'reed-trauma-kit': { name: 'Reed Trauma Kit', yard: 'tessara-ring', price: 14500, effects: { healMult: 1.65, 'success_Emergency Delivery': 5 }, blurb: 'Injuries heal 65% faster, with +5% emergency delivery success.' },
   'longward-baffles': { name: 'Longward Engine Baffles', yard: 'drift-anchor', price: 16500, effects: { fuelUseMult: 0.88, wearMult: 0.9, speedMult: 0.96 }, blurb: '12% less fuel and 10% less wear, at 4% lower speed.' },
   'mining-rig': { name: 'Mining Rig', price: 22000, effects: { 'success_Mining': 4 }, blurb: 'Cutting lasers and an ore hopper. Needed for mining contracts.' },
+  'mixed-habitat': { name:'Mixed-species habitat', price:19600, effects:{cargo:-6}, blurb:'Humidity controls, brine tanks and frame chargers. Reduces Svryns, Tendu and Proti fatigue by 1 per duty day and doubles Mubb frame service life while powered. Uses six cargo units.' },
   ...OUTER_YARD_MODULES,
   ...RESTRICTED_FITTINGS
 };

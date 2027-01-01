@@ -2,6 +2,7 @@ import { appraisal } from './Equity.js';
 import { background, familyOrigin, originKey } from '../data/founding.js';
 import { species } from '../data/species.js';
 import { traits } from '../data/traits.js';
+import {communities} from '../data/communities.js';
 import { FIRST_NAMES } from '../data/names.js';
 import { systemById } from '../data/systems.js';
 import { specialistOf } from '../data/robotics.js';
@@ -172,7 +173,7 @@ export function advanceLegacy(s) {
   for(const [c,w] of rows(s)){
     if(c.isFounder||c.robot||specialistOf(c)?.identity==='Android'||!Object.hasOwn(species,c.species))continue;
     const age=careerAge(s,c).age;
-    if(age<21||age>46||s.day-(c.joinedDay??1)<180)continue;
+    if(age<21||age>Math.round((communities[c.species]?.retire??63)*.73)||s.day-(c.joinedDay??1)<180)continue;
     const prior=c.personnelId?b.children.filter(k=>k.parent===c.personnelId):[];
     if(prior.length>=limit||prior.some(k=>s.day-k.born<3*YEAR))continue;
     const draw=hashString('household|'+s.rng.seed+'|'+portraitIdentity(c).seed+'|'+year)%100;

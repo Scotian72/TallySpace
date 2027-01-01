@@ -1,5 +1,5 @@
-import {provision} from './engine/Provisioning.js';
-import {studyCore} from './engine/Derelict.js';
+import {fitFrame,provision} from './engine/Provisioning.js';
+import {studyCore,hearWitness} from './engine/Derelict.js';
 import { deadlineAlert } from './engine/Solvency.js';
 // Browser entry point: wires the page to a GameSession. All game rules live in
 // src/engine; this file only handles screens, saving, and input.
@@ -286,7 +286,9 @@ const handlers = {
   'derelict-release': (i) => commit(session.releaseFromParty(Number(i))),
   'derelict-sell': (k) => commit(session.sellDerelictSalvage(k)),
   'derelict-rescue': () => commit(session.rescueDerelict()),
+  'hear-witness':()=>commit(hearWitness(session)),
   'study-core': () => commit(studyCore(session)),
+  'mubb-frame':arg=>{const [i,key]=arg.split('|');commit(fitFrame(session,Number(i),key));},
   'personal-kit': i=>commit(provision(session,Number(i),'kit')),
   'personal-food': i=>commit(provision(session,Number(i),'food')),
   'derelict-computer': () => commit(session.restoreDerelictComputer()),

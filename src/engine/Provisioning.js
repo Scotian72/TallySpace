@@ -1,3 +1,4 @@
+import {frames} from '../data/communities.js';
 import {originOf,provisions} from '../data/provisions.js';
 import {localPeople} from '../data/peoples.js';
 import {standingOf} from './Reach.js';
@@ -34,7 +35,28 @@ export function provision(s,i,item){
   else person.specialStores=q.stock+30;
   return s.say(person.name+' · '+(kit?q.spec.kit:q.spec.food+' for 30 duty days'));
 }
+export function fitFrame(s,index,key){
+  const stop=s.guard();
+  if(stop)return stop;
+  const c=s.company.crew[index];
+  if(!Number.isSafeInteger(index)||c?.species!=='mubb'||key==='utility'||!Object.hasOwn(frames,key))
+    return s.say('Select a Mubb and a specialist frame.',false);
+  if(s.ship.travelPlan||!s.hasShipyard())return s.say('Dock at a shipyard.',false);
+  const service=c.frame===key;
+  if(service&&c.frameCharge===180)return s.say('Frame is fully serviced.',false);
+  const cost=service?620:frames[key].price;
+  if(s.company.cash<cost)return s.say('Not enough tallies.',false);
+  c.frame=key;
+  c.frameCharge=180;
+  s.company.cash-=cost;
+  s.trackFinance({otherExpense:cost});
+  return s.say(c.name+' · '+frames[key].name+' frame ready.');
+}
 export function restoreOutfit(c){
+  if(c.species!=='mubb'||!Object.hasOwn(frames,c.frame)||c.frame==='utility'||
+    !Number.isInteger(c.frameCharge)||c.frameCharge<0||c.frameCharge>180){
+    delete c.frame;delete c.frameCharge;
+  }
   if(c.outfit!==originOf(c)||!Object.hasOwn(provisions,c.outfit))delete c.outfit;
   if(!Number.isSafeInteger(c.specialStores)||c.specialStores<1||c.specialStores>90)delete c.specialStores;
 }

@@ -1,3 +1,4 @@
+import {supportsPoweredEquipment as habitatPower} from './ShipPower.js';
 import { heard, live, shipReport } from './Dispatches.js';
 import { normalizeDesign } from './ShipBuilder.js';
 import * as Watches from './ShipCompanies.js';
@@ -1363,6 +1364,7 @@ function crewDay(s, entry, mods, docked, alongsidePort) {
       fatigueRange: [2, 6],
       fatigueMultiplier: modValue(mods, 'fatigueMult') * modValue(personal, 'fatigueMult'),
       isOperating: !docked && c.isFit,
+      habitat:ship.modules?.includes('mixed-habitat') && habitatPower(ship),
       moralePenaltyMultiplier: ship.fuel > 0 ? 1 : 1.8,
       shipIntegrity: ship.integrity,
       fatigueMoraleMult: modValue(personal, 'fatigueMoraleMult')

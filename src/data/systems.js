@@ -188,13 +188,21 @@ const core = [
   }
 ];
 
+import {seats} from './communities.js';
+const assigned=new Map();
+function colony(region){
+  const n=(assigned.get(region)??0)+1;
+  assigned.set(region,n);
+  const name=seats[region]?.[n];
+  return name?{settledWorld:name,government:seats[region][0]}:{};
+}
 const links = new Map();
 for (const [from, to] of FRONTIER_LANES) {
   links.set(from, [...(links.get(from) ?? []), to]);
   links.set(to, [...(links.get(to) ?? []), from]);
 }
 export const systems = [...core, ...FRONTIER_STATIONS].map((system) => ({
-  ...system, connectedSystems: [...(system.connectedSystems ?? []), ...(links.get(system.id) ?? [])]
+  ...system, ...colony(system.region), connectedSystems: [...(system.connectedSystems ?? []), ...(links.get(system.id) ?? [])]
 }));
 export const systemById = Object.fromEntries(systems.map((system) => [system.id, system]));
 

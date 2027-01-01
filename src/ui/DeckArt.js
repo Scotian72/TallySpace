@@ -317,7 +317,7 @@ function airlock(ctx, position) {
 
 function sprite(ctx, point, { color, hair, facing = 'down', step = 0 }) {
   const { seed, species } = portraitIdentity(point.portrait ?? point);
-  const skin = ({ insectoid:'#71d6bc', mammalian:'#c88662', reptilian:'#a1c981', avian:'#ffe292', amphibian:'#76c4be', rock:'#b4a5b9' })[species]
+  const skin = ({ proti:'#ef996d',tendu:'#db7567',mubb:'#7898ae',insectoid:'#71d6bc', mammalian:'#c88662', reptilian:'#a1c981', avian:'#ffe292', amphibian:'#76c4be', rock:'#b4a5b9' })[species]
     ?? ['#ffd09a','#ab6548','#ffc2a2','#8e5845','#e09a64'][seed%5];
   const ink = '#0b1023';
   const head = hair ?? ['#57394a','#ead7ad','#553c39','#1a2330','#b15a3a'][(seed>>>6)%5];
@@ -351,6 +351,15 @@ function sprite(ctx, point, { color, hair, facing = 'down', step = 0 }) {
     put(ink,5+dir,5,1,2);
     put(ink,10+dir,5,1,2);
   }
+  if(species==='mubb'){
+    put(ink,2,0,12,8);put('#8da8bc',3,0,10,3);put('#586781',5,6,6,2);
+    if(facing!=='up')put('#ffb855',4,4,8);
+  }else if(species==='proti'){
+    put(ink,1,0,14,4);put(skin,2,0,12,3);put(skin,4,-2,8,3);put('#ffeeac',5,0,2);
+  }else if(species==='tendu'||species==='insectoid'){
+    put(skin,7,0,2,8);put(skin,3,-2,1,4);put(skin,12,-2,1,4);
+    if(facing!=='up'){put(ink,3,2,3,5);put(ink,10,2,3,5);put('#8ffff0',4,3,1,3);put('#8ffff0',11,3,1,3)}
+  }else if(species==='avian'&&facing!=='up')put('#ffad2e',7,5,2,3);
   if(point.player || point.recruit) {
     const mark=point.player?'#ffcb56':'#81ffce';
     put(ink,3,-8,10,4);

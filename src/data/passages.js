@@ -1,6 +1,8 @@
 // A pilot's local working notes, keyed to physical lanes. A null cargo
 // means an empty or independently booked leg. No departure or free stock.
+import {districts} from './cluster.js';
 export const PASSAGES=[
+  ...districts.map(d=>[d.name+' transfer',d.id+'-b '+d.id+'-c',d.good,d.use]),
   ['Ward round','vesta-ring new-canaan vesta-ring','food medicine',
     'The nursery on Vesta sends a box of pears with the grain. Bring medicine back while the fruit crates are still cold.'],
   ['The kiln road','wrens-edge copperhead saltmarsh lantern-gate halvorsen-deep','ore - food luxuries',

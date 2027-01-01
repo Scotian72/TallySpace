@@ -12,6 +12,9 @@ export const OUTER_SHIP_PARTS = {
       { fuelUseMult: 0.88, speedMult: 0.98 }, 'Uses 12% less fuel and adds 18 fuel capacity. Runs 2% slower.', { fuelCapacity: 18 })
   },
   hold: {
+    dewBaskets:localPart('Proti dew baskets','rainvault-d',23500,{cargo:35,'success_Emergency Delivery':5},'35 cargo and +5 emergency delivery odds.'),
+    hermetic:localPart('Tendu sample wells','tidelens-d',16700,{cargo:-10,success_Prospecting:8},'Isolated sample wells. +8 prospecting odds for ten spaces.'),
+    pinRack:localPart('Mubb grip rails','pinion-d',22700,{cargo:28,success_Scrapping:6},'Adds 28 hold spaces and +6 scrapping odds.'),
     recoveryBraces: localPart('Hooklight recovery braces', 'breakwater-hook', 25800,
       { cargo: 32, 'success_Salvage Lead': 9, success_Scrapping: 8, speedMult: 0.96 },
       '32 more cargo spaces and better salvage and scrapping odds. The braces slow the ship by 4%.'),
@@ -51,6 +54,12 @@ export const OUTER_SHIP_PARTS = {
 const classAt = (name, maker, yard, design, blurb) => ({ name, maker, yard, design, blurb });
 
 export const OUTER_SHIP_CLASSES = {
+  dewHauler:classAt('Dew tender','Canopy Cooperative','rainvault-d',
+    {frame:'medium',drive:'economy',hold:'dewBaskets',armor:'light',sensors:'nav',hardpoints:'none',quarters:'standard'},'Proti crop tender. Low fuel bills, little protection.'),
+  reefReader:classAt('Reef reader','Carapace Works','tidelens-d',
+    {frame:'light',drive:'economy',hold:'hermetic',armor:'light',sensors:'nav',hardpoints:'none',mission:'lab',quarters:'standard'},'Tendu laboratory cutter built for long survey watches.'),
+  pinVise:classAt('Pin vise','Visor Mechanical','pinion-d',
+    {frame:'medium',drive:'economy',hold:'pinRack',armor:'standard',sensors:'nav',hardpoints:'none',mission:'towWinch',quarters:'bunks'},'Mubb recovery ship. Independent latches let a single operator adjust the tow.'),
   shoalTractor: classAt('Shoal tractor', 'Hooklight Refit', 'breakwater-hook',
     { frame: 'tractor', drive: 'shuntCruise', hold: 'recoveryBraces', armor: 'standard', sensors: 'nav', hardpoints: 'none', mission: 'towWinch', quarters: 'bunks' },
     'A lean freighter that suits repeated pickup runs or an inexpensive breaker expedition.'),
@@ -93,6 +102,11 @@ const fittedAt = (name, port, price, effects, blurb, fieldInstall = false) =>
   ({ name, yard: port, price, effects, blurb, fieldInstall });
 
 export const OUTER_YARD_MODULES = {
+  dewTrap:fittedAt('Proti dew condenser','rainvault-d',14800,{success_Freight:3,cargo:-3},'Damp storage for farm cargo. +3 freight odds, −3 hold.'),
+  silkSeal:fittedAt('Silkfen clean cabinet','silkfen-d',17600,{'success_Emergency Delivery':6,cargo:-6},'Isolated clinic transport. +6 emergency odds, −6 hold.'),
+  tideScope:fittedAt('Tendu rangefinder','tidelens-d',22100,{success_Survey:6,cargo:-5},'Calibrated in deep water. +6 survey odds, −5 hold.'),
+  microJaw:fittedAt('Mubb precision claw','pinion-d',17800,{'success_Salvage Lead':5,cargo:-3},'Extra fine control for wrecks. +5 salvage lead odds, −3 hold.'),
+  latchFrame:fittedAt('Mubb repair cradle','latchkey-d',24600,{wearMult:0.86,cargo:-7},'Mobile frame service. 14% less wear, −7 hold.'),
   'graft-cold-lock': fittedAt('Graft cold-lock cabinet', 'loam-crown-graft', 13000,
     { cargo: -6, 'success_Emergency Delivery': 5 }, 'Keeps emergency supplies stable. +5% emergency delivery odds, six units less cargo.', true),
   'anvil-debris-baffles': fittedAt('Anvil debris baffles', 'basalt-reaches-anvil', 15500,

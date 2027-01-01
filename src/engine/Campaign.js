@@ -62,6 +62,7 @@ const noticeDays = 90;
 const unansweredFights = (s) => s.getFleetCombatAlerts().filter((call) => !call.helped && (!call.assistance || call.assistance.redirected));
 const canLand = (s, project) => Boolean(project.colony?.built && !project.colony.opened && !project.colony.landing && !settlementPermit(s, project));
 
+import {communities} from '../data/communities.js';
 function startingAge(person) {
   let hash = 0;
   for (const char of person.name) hash = (hash * 31 + char.codePointAt(0)) >>> 0;
@@ -73,7 +74,7 @@ function startingAge(person) {
 
 export function enrollCareer(person, today) {
   const born = person.bornDay;
-  if (!Number.isSafeInteger(born) || born > today - 18 * DAYS_PER_YEAR || born < -100 * DAYS_PER_YEAR) {
+  if (!Number.isSafeInteger(born) || born > today - 18 * DAYS_PER_YEAR || born < -Math.max(100,communities[person.species]?.life??100) * DAYS_PER_YEAR) {
     person.bornDay = today - startingAge(person) * DAYS_PER_YEAR;
   }
 }
@@ -86,7 +87,7 @@ export function careerAge(s, person) {
   const born = person.bornDay;
   const age = Number.isSafeInteger(born) ? Math.floor((s.day - born) / DAYS_PER_YEAR) : startingAge(person);
   const retirement = lifeCycleApplies(person) && Number.isSafeInteger(born) && s.campaignPace === 'long'
-    ? born + (63 + Math.abs(born) % 5) * DAYS_PER_YEAR : null;
+    ? born + ((communities[person.species]?.retire??63) + Math.abs(born) % 5) * DAYS_PER_YEAR : null;
   return { age, retirement, notice: retirement !== null && retirement - s.day <= noticeDays };
 }
 

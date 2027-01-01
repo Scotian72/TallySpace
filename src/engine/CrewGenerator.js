@@ -90,7 +90,8 @@ export default class CrewGenerator {
     const localKey=localPeople(systemById[port]?.region);
     const pick=this.pickSpecies();
     const seed=hashString(`${this.rng.seed}|${draw}|${fallback}`);
-    const speciesKey=localKey && localKey!=='human' && seed%100<55 ? localKey : pick;
+    const visitor=port && pick==='human' && (seed>>>10)%10===0 ? ['proti','tendu','mubb'][(seed>>>15)%3] : pick;
+    const speciesKey=localKey && localKey!=='human' && seed%100<55 ? localKey : visitor;
     const name=localName(speciesKey,seed,fallback);
     const morale = this.rng.int(55, 85);
     const fatigue = this.rng.int(5, 25);

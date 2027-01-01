@@ -20,6 +20,7 @@ const archetypes = {
 
 // Home, name, pronouns, trade, trait, working skill, potential, terms,
 // hiring pitch and a request this person can bring up after serving a job.
+import {districtCrew} from './cluster.js';
 const recruits = [
   ['breakwater-bond', 'Leda Anwar', 'she', 'clerk', 'Disciplined', 74, 82, 'legal',
     'I wrote a docket for the convoy we lost. I want the next crew to look at the weather alongside the timetable.',
@@ -251,12 +252,12 @@ const recruits = [
     'They pull a wrinkled bill from a pocket and ask how the captain checks a disputed charge.']
 ];
 
-export const OUTER_CREW = recruits.map(([station, name, pronouns, background, trait, skill, hiddenPotential, terms, pitch, request]) => {
+export const OUTER_CREW = [...recruits,...districtCrew].map(([station, name, pronouns, background, trait, skill, hiddenPotential, terms, pitch, request, origin]) => {
   const [archetype, rolePreference, wage] = archetypes[background];
   const base = crewArchetypes.find((definition) => definition.name === archetype);
   const id = 'outer-' + station;
   return {
-    id, station, name, pronouns, species: 'human', archetype, terms, trait, request,
+    id, station, name, pronouns, species: origin??'human', archetype, terms, trait, request,
     attributes: { ...base.baseAttributes, [rolePreference]: skill },
     traits: [trait], wage, hiddenPotential, rolePreference, pitch, personalHistory: pitch,
     beats: [{ event: id + '-watch', after: 5, context: 'docked', when: (s, person) => Boolean(person?.crewJobs?.length) }]

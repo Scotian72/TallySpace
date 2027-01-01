@@ -1,6 +1,8 @@
 export const HQ_RULES = { rentDays: 7, depositWeeks: 2, missedRentLimit: 2, tuitionRate: 0.8, recoveryRate: 1.35, instructorSkill: 68, instructorLevel: 4, teachingPay: 80 };
 
+import {districts} from './cluster.js';
 export const COMPANY_HQ_SITES = {
+  ...Object.fromEntries(districts.map(d=>[d.id+'-a',{name:d.name+' Offices',weeklyRent:2180,berths:7}])),
   'new-canaan': { name: 'Canaan Commercial Offices', weeklyRent: 2200, berths: 8 },
   'arclight-yard': { name: 'Arclight Dock Offices', weeklyRent: 1850, berths: 6 },
   'kejik-gate': { name: 'Kejik Approach Offices', weeklyRent: 1500, berths: 5 },

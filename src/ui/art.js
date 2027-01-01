@@ -1,3 +1,4 @@
+import {plate} from './SpeciesArt.js';
 import {stamp} from './PixelStamps.js';
 import { PLATES as wingArt } from './keels-wing.js';
 import { PLATES as wingAlert } from './keels-wing-alert.js';
@@ -36,6 +37,9 @@ export function icon(name, cls = '') {
 
 // ---------------------------------------------------------------- portraits
 const SKIN = {
+  proti:[['#fcaf75','#be5463'],['#efa0aa','#b85583'],['#bf9af8','#814eac']],
+  tendu:[['#ed804b','#ae3d38'],['#59a8be','#337494'],['#dca965','#ac644e']],
+  mubb:[['#9ad373','#588e4c'],['#80d7b2','#458c76'],['#b5d56d','#57864a']],
   insectoid: [['#6bcec6','#307781'],['#c993da','#713f90'],['#bcce6a','#62733b'],['#f8a660','#a95349']],
   human: [['#f2c9a0', '#d9a477'], ['#c68a5a', '#a86d42'], ['#8d5a3b', '#6f432a'], ['#f5d6b8', '#dfb38d'], ['#5c3a27', '#432819']],
   mammalian: [['#b08560', '#8c6646'], ['#d1b08a', '#aa8b66'], ['#7d6a5a', '#5f4f42'], ['#e2c9a6', '#bba07d']],
@@ -320,7 +324,10 @@ export function crewPalette(crew) {
 }
 
 export function avatar(crew, size = 56, age = null) {
-  return watchPortrait({crew,size,age,...crewPalette(crew)});
+  const colors=crewPalette(crew);
+  if(['proti','tendu','mubb','avian','rock','reptilian','insectoid'].includes(colors.sp)&&colors.specialty!=='Android')
+    return `<svg class="avatar" width="${size}" height="${size}" viewBox="0 0 48 48" shape-rendering="crispEdges" role="img" aria-label="${attr(crew.name)}" data-portrait="${colors.sp}-${colors.seed}">${plate({crew,age,...colors})}</svg>`;
+  return watchPortrait({crew,size,age,...colors});
 }
 
 // ---------------------------------------------------------------- sector map

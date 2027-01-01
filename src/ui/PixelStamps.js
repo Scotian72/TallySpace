@@ -5,6 +5,11 @@ const ink={w:'#fff3cf',g:'#ffe17e',y:'#eaa34d',r:'#ff8275',d:'#b34a54',m:'#71e7c
   a:'#299c9d',b:'#84ceff',c:'#497db5',p:'#d3b3ff',v:'#855cac',s:'#b7cfdb',
   t:'#698aa3',k:'#122238',h:'#354e6b',o:'currentColor'};
 export const stamps={
+  rainvault:'....g...../...ggg..g./..ggggg.../.yyyyyyy../....y...../....mg..../..m.mm..m./...mmmmm../....m...../..aaaaaa..',
+  silkfen:'.....m..../...mmmm.../..maawmm../.maaawamm./....mm..../...mgm..../..mgmgm.../.mm.m.mm../..aamaa.../....m.....',
+  tidelens:'....bb..../...bwwb.../..bccccb../.bcgbbgcb./.bcgbbgcb./..bccccb../...bwwb.../....bb..../..bb..bb../.c......c.',
+  pinion:'...yyyy.../.yy....yy./.y..gg..y./y..g..g..y/y..g..g..y/.y..gg..y./.yy....yy./...yyyy.../....yy..../....dd....',
+  latchkey:'...pppp.../..p....p../..p....p../...pppp.../....vv..../....vv..../....vpppp./....vv..../....vppp../....vv....',
   Command:'g........g/gg......gg/.gg....gg./..gg..gg../...gggg.../g...gg...g/.gg....gg./..gg..gg../...gggg.../....gg....',
   Military:'....rr..../...rwwr.../..rw..wr../.rw.rr.wr./rw.rwwr.wr/r.rw..wr.r/..w.rr.w../....rr..../..rrrrrr../....dd....',
   Science:'...pppp.../...v..p.../...v..p.../...v..p.../..p....p../.p..m...p./.p..mmm.p./p.mmmmam.p/pmmammmmmp/.pppppppp.',

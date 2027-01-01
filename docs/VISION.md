@@ -267,6 +267,7 @@ Each phase is playable on its own. Saves carry forward.
 | v3.7.56 | [Relief ships](SUPPLY-COVER.md) | Cover one pickup during an overhaul, fund another company or try to make the window yourself. |
 | v3.7.57 | [Supply negotiations](RENEGOTIATION.md) | Weigh rates, fuel and collection time against the buyer’s cash and a competing carrier. |
 | v3.7.58 | [HQ replacement work](ROUTE-RECOVERY.md) | Set limits before a buyer leaves. Find other funded work and measure the cost of recovery. |
+| v3.9.0 | [Peoples of the cluster](CLUSTER-v3.9.md) | Meet crews from eight populations, with regional trades, individual professions and serviceable Mubb frames. |
 | v3.8.6 | [Expansion and industry](EXPANSION-v3.8.6.md) | Keep a reserve for each new hull, serve underserved markets, outfit crews and research the Whalom governor. |
 | v3.8.5 | [Peoples and trade](CLUSTER-v3.8.5.md) | Hire from regional communities. Supply dry industries from farming worlds, put skilled hands in charge and compete for remaining salvage. |
 | v3.8.4 | [Operating a diversified company](CAPITAL-v3.8.4.md) | Compare buying, repositioning and hiring capacity. Compete for regional work, protect people from shortages and sell processed supplies. |

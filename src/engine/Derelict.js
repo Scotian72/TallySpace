@@ -512,17 +512,32 @@ export function whalomLevel(s){
     s.ship.templateId!=='petrel' || !systemDone(s,'computer'))return 0;
   return d.core.stage-Number(d.core.due>s.day);
 }
+const witnessPort='iron-choir-keel';
+export const account='“We cut every running light. Then those ships turned around for the last four lifeboats. I remember the drive pulses. Here, you have the timing marks upside down.” — Drom Toruk, Tikah dockworker';
+export function hearWitness(s){
+  const stop=s.guard();
+  if(stop)return stop;
+  const view=coreView(s);
+  if(!view?.canListen)return s.say('Meet Drom at Bent Keel Yard aboard the rescued Kittiwake.',false);
+  s.derelict.witnessDay=s.day;
+  s.log(account);
+  return s.say(account);
+}
 export function coreView(s){
   const d=s.derelict;
   if(d?.status!=='rescued' || !d.registry || d.registry!==s.ship.registry || s.ship.templateId!=='petrel')return null;
-  const level=whalomLevel(s),step=whalomStages[level];
+  const level=whalomLevel(s);
+  const canListen=d.witnessDay==null && !s.ship.travelPlan && s.ship.location===witnessPort;
+  const steps=whalomStages.map((row,i)=>i===1&&d.witnessDay!=null&&!(d.core?.stage>=2)
+    ? {...row,price:row.price-12000} : row);
+  const step=steps[level];
   const blocker=!systemDone(s,'computer')?'Restore the main computer.':
     !step?'Research complete.':d.core?.due>s.day?'Research due day '+d.core.due:
     serviceBlocker(s.ship) || (s.ship.travelPlan || !s.hasShipyard() || s.ship.activeContract?'Dock free of contracts at a shipyard.':
     level>0&&!s.activeCrew().some(c=>c.attributes.engineering>=55)?'Requires an active engineer with 55 skill.':
     level===2&&!Object.values(s.outposts.projects).some(p=>p.station?.opened&&p.online)&&!s.ownShipyardOnline(COMPANY_SITE.port)?
       'Bring a frontier station or the Kiln yard online.':s.company.cash<step.price?'Insufficient funds.':null);
-  return {level,step,blocker};
+  return {level,step,steps,blocker,canListen};
 }
 export function studyCore(s){
   const stop=s.guard();
@@ -539,6 +554,8 @@ export function studyCore(s){
 export function loadDerelict(s, raw, toCrew) {
   if (!raw) { s.derelict = null; return; }
   s.derelict = { ...raw, crew: (raw.crew ?? []).map(toCrew) };
+  if(raw.status!=='rescued'||!Number.isSafeInteger(raw.witnessDay)||raw.witnessDay<(raw.endedDay??0)||raw.witnessDay>s.day)
+    delete s.derelict.witnessDay;
   const core=raw.core;
   delete s.derelict.core;
   if(raw.status==='rescued'&&raw.registry&&Number.isSafeInteger(core?.stage)&&core.stage>=1&&core.stage<=3&&

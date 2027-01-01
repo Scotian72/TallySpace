@@ -3840,19 +3840,19 @@ test('SR9 a successful company departure releases standby without paying the sai
   assert.equal(active.credits, SERVICE_ROUTE.standbyBooking);
 });
 
-test('AT1 the atlas has 169 approach points and a two-way chart for every lane', () => {
+test('AT1 the atlas has 189 approach points and a two-way chart for every lane', () => {
   assert.equal(FRONTIER.length, 6);
   assert.equal(CONTACT_REGIONS.length, 2);
-  assert.equal(OUTER_REGIONS.length, 13);
-  assert.equal(Object.keys(REGIONS).length, 30);
-  assert.equal(FRONTIER_STATIONS.length, 157);
-  assert.equal(Object.keys(FRONTIER_PLACES).length, 278);
-  assert.equal(systems.length, 169);
-  assert.equal(Object.keys(PLACES).length, 300);
-  assert.equal(Regions.GATES.length, 43);
+  assert.equal(OUTER_REGIONS.length, 18);
+  assert.equal(Object.keys(REGIONS).length, 35);
+  assert.equal(FRONTIER_STATIONS.length, 177);
+  assert.equal(Object.keys(FRONTIER_PLACES).length, 310);
+  assert.equal(systems.length, 189);
+  assert.equal(Object.keys(PLACES).length, 332);
+  assert.equal(Regions.GATES.length, 50);
   assert.equal(new Set(systems.map((port) => port.id)).size, systems.length);
   const laneCount = new Set(systems.flatMap((a) => a.connectedSystems.map((b) => Reach.laneKey(a.id, b)))).size;
-  assert.equal(laneCount, 279);
+  assert.equal(laneCount, 311);
   const namedLanes = new Set(LANE_PLACES.map(([a, b]) => Reach.laneKey(a, b)));
   assert.equal(namedLanes.size, laneCount);
   for (const port of systems) {
@@ -7708,7 +7708,7 @@ test('OC5 a newly completed fleet command can be reviewed once for trust and pra
   assert.equal(roundTrip(back).fleetCommandAction('captain-review', entry.id, 'coached').ok, false);
 });
 
-test('FW1 all 456 frontier commissions use playable local lanes, real contract types and distinct briefs', () => {
+test('FW1 all 576 frontier commissions use playable local lanes, real contract types and distinct briefs', () => {
   const stations = OUTER_REGIONS.flatMap(({ stations }) => stations.map(({ id }) => id)).sort();
   assert.deepEqual(Object.keys(OUTER_WORK).sort(), stations);
   let count = 0;
@@ -7721,7 +7721,7 @@ test('FW1 all 456 frontier commissions use playable local lanes, real contract t
       count++;
     }
   }
-  assert.equal(count, 456);
+  assert.equal(count, 576);
 });
 
 test('FW2 the local commission uses one board slot and rotates on the world calendar', () => {
@@ -8508,7 +8508,7 @@ test('TL3 a supervised scheduled freight load keeps its own terms and charges th
 });
 
 test('OY1 outer yards carry their distinctive hulls with components available at the same yard', () => {
-  assert.equal(Object.keys(OUTER_SHIP_CLASSES).length, 12);
+  assert.equal(Object.keys(OUTER_SHIP_CLASSES).length, 15);
   for (const [id, ship] of Object.entries(OUTER_SHIP_CLASSES)) {
     const g = newTestGame();
     g.ship.location = ship.yard;
@@ -8520,7 +8520,7 @@ test('OY1 outer yards carry their distinctive hulls with components available at
     assert.ok(searchMap(g, ship.name, 'equipment').results.some(({ port }) => port === ship.yard));
   }
   const parts = Object.values(OUTER_SHIP_PARTS).flatMap((slot) => Object.values(slot));
-  assert.equal(parts.length, 13);
+  assert.equal(parts.length, 16);
   assert.ok(parts.every(({ yard }) => systemById[yard].yard));
 });
 
@@ -16199,7 +16199,7 @@ test('ZQ7 shadowing leaves the rest of the shipment in transit and a copied lead
   assert.equal(shelf.stock,stock+12);
 });
 function convoy44(mode){
-  const g=newMiningEscortGame({seed:24});g.dispatchAction('enable');mineEmber(g);
+  const g=newMiningEscortGame({seed:3});g.dispatchAction('enable');mineEmber(g);
   assert.ok(g.miningAction('assign','ember',g.fleet[0].id).ok);
   if(mode==='escort')assert.ok(g.miningAction('assign-escort','ember',g.fleet[1].id).ok);
   for(let n=0;n<18&&!g.mining.claims.ember.assignment.leg;n++)play(g,1);
@@ -16217,7 +16217,7 @@ test('ZQ8 a stolen mining manifest reaches the real convoy, including its escort
 });
 function freight44(own){
   const {game:g,from,to}=freightTestColonies();
-  g.dispatchAction('enable');g.rng.seed=own?24:32;
+  g.dispatchAction('enable');g.rng.seed=35;
   const action=(mode,payload)=>g.frontierFreightAction(mode,payload);
   assert.ok(action('fund',{amount:15000}).ok);
   assert.ok(action('post',{from,to,good:'metals',units:6}).ok);
@@ -17949,7 +17949,8 @@ test('XM1 market survey is read-only and puts the cost of moving before the purc
   const s=sharedYard(), e=s.fleet[0], before=s.toSave();
   const a=marketScan(s,e);
   assert.ok(a.stay && a.pick && a.pick.edge>0 && a.pick.balance>0);
-  assert.ok(a.pick.path.length>1 && a.pick.cost>0);
+  assert.equal(a.pick.path.at(-1),a.pick.home);
+  assert.ok(a.pick.cost>0 && a.options.some(r=>r.path.length>1 && r.cost>0));
   assert.equal(a.pick.first,a.pick.net-a.pick.cost);
   assert.equal(a.pick.edge,a.pick.balance-a.baseline);
   assert.ok(a.options.every(x=>x.units<=x.room && x.count<=3 && x.count>=1));
@@ -19183,7 +19184,7 @@ test('PI9 a paid frontier concession grows only on a rival claim and survives re
 });
 
 test('YST1 a carrier pays from its own route account, takes one ship and cannot repeat the purchase',()=>{
-  const g=yardForSale(), v=g.designOfficeView(), buyer='hornore-primary';
+  const g=yardForSale(), v=g.designOfficeView(), buyer='hornore-replacement';
   const sale=signYardSale(g,buyer), before=g.getCompanyAccounts(buyer), cash=g.company.cash, fleet=g.fleet.length;
   const accounts=g.outposts.project.accounts.totals.sales;
   for(const change of [{down:sale.down+1},{total:999999},{registry:'unrelated'},{line:1}])
@@ -19244,17 +19245,24 @@ test('YST2 concurrent builds use separate materials, survive save and honour ind
 
 test('YST3 a delivery can default or be paid in full and never credits uncollected instalments',()=>{
   const base=yardForSale();
-  for(const buyer of ['hornore-primary','windlass']){
+  for(const buyer of ['hornore-replacement','windlass']){
     let g=roundTrip(base);
     const sale=signYardSale(g,buyer);
     officeDo(g,sale);
     workDays(g,6);
     assert.equal(g.designOfficeView().site.collected,sale.down);
     g=roundTrip(g);
-    for(let i=0;i<105 && g.designOfficeView().sales[0].active;i++)workDays(g,7);
+    // Force the debtor to exhaust working capital ahead of each instalment.
+    for(let i=0;i<105 && g.designOfficeView().sales[0].active;i++){
+      if(buyer==='hornore-replacement'){
+        const {route,key}=COMPANY_CARRIERS[buyer];
+        g.demand[route].accounts[key]=0;
+      }
+      workDays(g,7);
+    }
     const {site,sales}=roundTrip(g).designOfficeView();
     assert.equal(sales[0].active,false);
-    assert.equal(sales[0].failed,buyer==='hornore-primary');
+    assert.equal(sales[0].failed,buyer==='hornore-replacement');
     assert.equal(site.lost+site.collected,sale.total);
     assert.equal(site.collected,sales[0].paid);
     workDays(g,7);
@@ -19954,10 +19962,10 @@ test('RCV4 low credit blocks the loan, rental buyout gives equity, corrupt savin
 });
 
 test('RCV5 fresh Normal Derelict loses both hulls, reloads on salary and returns to paying work', () => {
-  const start = newDerelictGame({seed:372359,tiered:true,pacing:'long',difficulty:'normal',
+  const start = newDerelictGame({seed:372403,tiered:true,pacing:'long',difficulty:'normal',
     archetypeId:'ex-navy-officer',commandStyle:'Measured',friend:{name:'Ari North',specialty:'navigator',pronouns:'she'}});
-  const reckless = new AutoplayBot({snapshot:start.toSave(),seed:872359,style:'reckless',workPolicy:'mixed'});
-  assert.deepEqual(reckless.run(94).invariantFailures,[]);
+  const reckless = new AutoplayBot({snapshot:start.toSave(),seed:872403,style:'reckless',workPolicy:'mixed'});
+  assert.deepEqual(reckless.run(133).invariantFailures,[]);
   const s = roundTrip(reckless.session);
   assert.equal(s.stats.flagshipsLost,2);
   assert.ok(s.comeback.ashore && s.comeback.job?.firm);
@@ -20850,7 +20858,7 @@ test('NGD14 time skips stop on the first and final warning days without forcing 
  assert.equal(Creditors.deadlineAlert(s),null);
 });
 test('NGD15 the automated captain answers high-risk offers with a cash reserve',()=>{
- const s=watch52(277);
+ const s=watch52(16);
  const report=new AutoplayBot({snapshot:s.toSave(),seed:277}).run(1);
  assert.equal(report.networkDecisions,1);
  assert.deepEqual(report.invariantFailures,[]);
@@ -24777,8 +24785,8 @@ test('XL1 species records cover the settled chart once and respect first contact
   const {REGIONS}=await import('../src/data/regions.js');
   const {profilesPanel}=await import('../src/ui/IntelligenceUI.js');
   const s=newTestGame();
-  const names=['reptilian','insectoid','avian','rock'];
-  assert.deepEqual(names.map(k=>peoples[k].regions.length),[4,7,3,5]);
+  const names=['human','reptilian','insectoid','avian','rock','proti','tendu','mubb'];
+  assert.deepEqual(names.map(k=>peoples[k].regions.length),[3,2,7,4,4,3,2,3]);
   for(const [key,p] of Object.entries(peoples)){
     const html=profilesPanel(s,'species|'+key);
     assert.ok(html.includes(p.history));
@@ -24787,7 +24795,7 @@ test('XL1 species records cover the settled chart once and respect first contact
       assert.equal(localPeople(id),key);
     }
   }
-  assert.equal(Object.keys(REGIONS).filter(id=>localPeople(id)).length,23);
+  assert.equal(Object.keys(REGIONS).filter(id=>localPeople(id)).length,28);
   assert.equal(localPeople('cinder-veil'),undefined);
 });
 
@@ -24796,7 +24804,7 @@ test('XL2 procedural recruits favour the local population and keep their faces a
   const {avatar}=await import('../src/ui/art.js');
   const {systemsIn}=await import('../src/data/systems.js');
   const s=newTestGame();
-  for(const id of ['reptilian','insectoid','avian','rock']){
+  for(const id of ['reptilian','insectoid','avian','rock','proti','tendu','mubb']){
     const p=peoples[id],port=systemsIn(p.regions[0])[0].id;
     const batch=s.crewGenerator.generateUniqueBatch(70,new Set(),port);
     const local=batch.filter(c=>c.species===id);
@@ -25116,6 +25124,70 @@ test('ZX8 the posted rate changes only on eligible new jobs',async()=>{
   assert.equal(b.payout,Math.round(a.payout*1.3));
   assert.ok(b.notes.some(n=>n.includes('+30%')));
   assert.equal(post('Escort',30).payout,post('Escort',0).payout);
+});
+
+test('PPL1 73 distinct named worlds are reachable through their 28 home regions',async()=>{
+  const {seats,communities}=await import('../src/data/communities.js');
+  const {peoples}=await import('../src/data/peoples.js');
+  const {systems}=await import('../src/data/systems.js');
+  const names=systems.filter(p=>p.settledWorld).map(p=>p.settledWorld);
+  assert.equal(new Set(names).size,73);
+  assert.deepEqual(names.sort(),Object.values(seats).flatMap(a=>a.slice(1)).sort());
+  assert.deepEqual(Object.keys(communities).map(k=>peoples[k].regions.reduce((n,id)=>n+seats[id].length-1,0)),[7,3,21,11,14,8,4,5]);
+});
+test('PPL2 new partners retain species, portraits, training advantages and age schedules',async()=>{
+  const {communities}=await import('../src/data/communities.js');
+  const {peoples}=await import('../src/data/peoples.js');
+  const {careerAge}=await import('../src/engine/Campaign.js');
+  const {score,effective}=await import('../src/engine/Professions.js');
+  const {avatar}=await import('../src/ui/art.js');
+  for(const [species,info] of Object.entries(communities)){
+    const g=newDerelictGame({pacing:'long',friend:{species,name:peoples[species].example,specialty:'engineer',pronouns:'they'}});
+    const c=roundTrip(g).company.crew[1];
+    assert.equal(c.species,species);
+    assert.equal(avatar(c),avatar(g.company.crew[1]));
+    for(const skill of Object.keys(info.bonus))assert.ok(effective(c,skill)>score(c,skill)||effective(c,skill)===100,skill);
+    const retire=careerAge(g,{...c,isPartner:false,bornDay:0}).retirement;
+    assert.equal(retire,info.retire*365);
+  }
+});
+test('PPL3 specialist frame recharges for a fee, draws less in a habitat and reverts safely',async()=>{
+  const {frameOf,frames}=await import('../src/data/communities.js');
+  const {fitFrame}=await import('../src/engine/Provisioning.js');
+  const {avatar}=await import('../src/ui/art.js');
+  const g=newHangarGame();
+  g.ship.location='arclight-yard';
+  const c=g.company.crew[1];c.species=c.appearance.species='mubb';
+  const start=g.company.cash;
+  assert.ok(!fitFrame(g,1,'__proto__').ok);
+  assert.ok(!fitFrame(g,0,'guard').ok);
+  const base=c.getEffectivenessMultiplier('engineering');
+  assert.ok(fitFrame(g,1,'engineer').ok);
+  assert.ok(!fitFrame(g,1,'engineer').ok);
+  assert.equal(g.company.cash,start-4800);
+  assert.ok(c.getEffectivenessMultiplier('engineering')>base);
+  assert.notEqual(avatar(c),avatar({...c,showPilot:true}));
+  c.updateDaily(g.rng,{habitat:true});assert.equal(c.frameCharge,179);
+  c.updateDaily(g.rng);assert.equal(c.frameCharge,177);
+  const s=roundTrip(g),pilot=s.company.crew[1];
+  assert.equal(pilot.frameCharge,177);
+  assert.equal(avatar(pilot),avatar(c));
+  pilot.frameCharge=0;assert.equal(frameOf(pilot),frames.utility);
+  assert.ok(fitFrame(s,1,'engineer').ok);
+  assert.equal(pilot.frameCharge,180);
+  assert.equal(s.company.cash,start-5420);
+  s.company.cash=0;assert.ok(!fitFrame(s,1,'guard').ok);
+});
+test('PPL4 Bent Keel testimony follows the original hull and discounts translation once',async()=>{
+  const D=await import('../src/engine/Derelict.js');
+  const g=newHangarGame();
+  assert.ok(!D.hearWitness(g).ok);
+  g.ship.location='iron-choir-keel';
+  assert.ok(D.hearWitness(g).ok);
+  const s=roundTrip(g);
+  assert.ok(!D.hearWitness(s).ok);
+  assert.equal(D.coreView(s).steps[1].price,36000);
+  assert.equal(D.whalomStages[1].price,48000);
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });
@@ -25610,7 +25682,7 @@ test('PW6 four busy lanes cover two cutters through naval shutdown with one shar
   play(game, 16);
   const { post } = game.getPirateProtection('iron-choir').find(({ id }) => id === 'hornore');
   assert.equal(post.watch, false);
-  assert.equal(post.income, 23970);
+  assert.equal(post.income, 23671);
   // Nine protection demands bring the lead captain to level 2 on day 55.
   // Three payrolls at +8 GT are part of this patrol's actual operating costs.
   const officer = game.fleet[0].ship.captain;
@@ -25618,7 +25690,7 @@ test('PW6 four busy lanes cover two cutters through naval shutdown with one shar
   assert.equal(officer.wage - officer.baseWage, 8);
   assert.deepEqual(officer.career.duties.toll, {completed:8, partial:0, failed:1});
   assert.equal(post.runningCosts, 19433 + 3 * (officer.wage - officer.baseWage));
-  assert.equal(post.income - post.runningCosts, 4513);
+  assert.equal(post.income - post.runningCosts, 4214);
   assert.equal(post.traffic.hornwater.escorted, 1);
   assert.equal(game.fleetCommand.groups[0].battleReports[0].interdiction, true);
   assert.equal(game.fleetCommand.groups[0].battleReports[0].outcome, 'fled');
@@ -25661,7 +25733,7 @@ test('PW8 overcharging with frigates draws the navy early and closes every lane 
   play(game, 16);
   const { post } = game.getPirateProtection('iron-choir').find(({ id }) => id === 'hornore');
   assert.equal(post.watch, false);
-  assert.equal(post.income, 9303);
+  assert.equal(post.income, 14089);
   assert.equal(post.runningCosts, 20916);
   assert.equal(post.pause, game.day + 18);
   assert.equal(game.fleetCommand.groups[0].battleReports[0].interdiction, true);

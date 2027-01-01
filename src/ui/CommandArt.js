@@ -186,6 +186,15 @@ export function paintRoom(canvas,state){
     if(specialty==='Android'){
       rect(x-5,y-19,10,6,'#57708a');rect(x-3,y-18,6,2,'#afccdb');
       rect(x-4,y-16,8,3,dark);rect(x-3,y-15,6,1,mint);rect(x-4,y-12,8,2,steel);
+    }else if(sp==='mubb'){
+      rect(x-6,y-20,12,9,dark);rect(x-5,y-19,10,3,steel);rect(x-4,y-15,8,1,gold);
+      rect(x-2,y-13,4,2,steel);rect(x-7,y-11,4,4,steel);rect(x+3,y-11,4,4,steel);
+    }else if(sp==='proti'){
+      rect(x-3,y-17,6,6,'#b37655');rect(x-6,y-20,12,4,skin);rect(x-4,y-22,8,2,shade);
+      for(const dx of [-2,1])rect(x+dx,y-15,1,2,mint);
+    }else if(sp==='tendu'){
+      rect(x-5,y-20,10,5,shade);rect(x-1,y-21,2,10,skin);
+      for(const dx of [-4,2]){rect(x+dx,y-18,3,4,dark);rect(x+dx+1,y-17,1,2,gold)}
     }else if(sp==='insectoid'){
       rect(x-4,y-19,8,6,shade);rect(x-1,y-19,2,6,skin);
       for(const d of [-1,1]){

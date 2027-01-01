@@ -33,6 +33,7 @@ const html = template.replace(css,() => '<style>\n'+read('style.css')+'\n</style
 fs.mkdirSync(out,{recursive:true});
 fs.writeFileSync(path.join(out,'Play TallySpace.html'),html);
 fs.writeFileSync(path.join(out,'Flight manual.html'),fieldGuide());
+fs.writeFileSync(path.join(out,'Cluster-Lore.html'),read('docs/Cluster-Lore.html'));
 fs.writeFileSync(path.join(out,'Read me.txt'),[
   'TallySpace '+GAME_VERSION+' | Offline playtest','',
   'Extract the zip first. Open Play TallySpace.html in a current Chrome or Edge browser.',
@@ -44,6 +45,7 @@ fs.writeFileSync(path.join(out,'Read me.txt'),[
   'Use Download to keep your own save. Copy that save to the memory stick, then use Import on the next computer.',
   'Back up any existing career before importing or starting a new one.','',
   'On a narrow screen, open Menu & saves, then scroll to the top for Download and Import.', '',
+  'Cluster-Lore.html includes species portraits and optional lore questions. Save answers separately from your game.',
   'Try a Normal Derelict start. Pick portraits for both founders. Inspect the numbered repairs on the Kittiwake.',
   'Contracts > Ready to fly compares all desks. Try Civilian only and rank by cash if the job fails.',
   'Crew > The Forge lets you underbid a rival ship, subcontract its captain or leave it to take the job.',

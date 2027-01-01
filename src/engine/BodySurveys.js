@@ -34,7 +34,7 @@ export function geology(s,p,body){
   const terrain={belt:ice?'Comet fragments':'Metallic rubble',gas:'Giant · icy rings',ice:'Glacial shelf',crater:'Crater highlands',ridge:'Volcanic uplands'}[kind];
   return {port:p.id,seed,kind,terrain,good:ice?'water':'ore',ground,
     rich:seed%4===0,base:5+(seed>>>10)%11+(body==='belt'?5:0),
-    name:p.short+' · '+title[body],fuel:body==='planet'?3:2};
+    name:body==='planet'&&p.settledWorld?p.settledWorld+' · '+p.short:p.short+' · '+title[body],fuel:body==='planet'?3:2};
 }
 
 function check(s,r,key){

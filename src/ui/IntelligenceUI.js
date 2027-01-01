@@ -87,13 +87,17 @@ export function populationLink(region){
   return id?profileLink('species',id,peoples[id].name+' · local recruitment'):'';
 }
 
+import {communities,seats} from '../data/communities.js';
 import {provisions} from '../data/provisions.js';
 const serviceNotes={
-  human:'No species modifiers. Skills, training and equipment decide the job.',
-  reptilian:'Steady morale. +4 to +10 points of effectiveness as strain rises, before fatigue penalties.',
-  insectoid:'+20% daily recovery. +7 points off specialty. Morale falls below 70% hull integrity.',
-  avian:'+20 points in navigation. Fatigue accumulates 20% faster and hits morale harder.',
-  rock:'+25 points in engineering. 25% slower fatigue gain and lower injury risk.',
+  human:'15% more course effort outside a personal talent.',
+  proti:'Medicine +20%, surgery +12%. Fatigue builds 10% faster.',
+  tendu:'Research +20% and signals +10%. Armoured shell, slower recovery.',
+  mubb:'Engineering +16% and fabrication +12%. Six inches tall outside the frame.',
+  reptilian:'Negotiation +15% and steady morale. Greater consistency under strain.',
+  insectoid:'Tactics +10%, boarding +8% and 20% faster recovery. Damaged hulls strain morale.',
+  avian:'Navigation +20% and piloting +16%. Fatigue builds 20% faster.',
+  rock:'Engineering +25% and geology +15%. Fatigue builds 25% slower.',
   robot:'Android specialists gain 15% less fatigue. Task robots use model ratings.'
 };
 let comparison;
@@ -102,16 +106,17 @@ function fieldGuide(){
     <div class="watch-title">TALLYSPACE <span> / </span> CREW FIELD GUIDE</div>
     ${Object.entries(serviceNotes).map(([key,note])=>{
       const p=peoples[key];
-      const draw=(name,rolePreference)=>avatar({name,species:key,rolePreference,morale:80,identity:key==='robot'?'Android':undefined},96);
+      const draw=(name,rolePreference)=>avatar({name,species:key,showPilot:key==='mubb'&&rolePreference!=='command',rolePreference,morale:80,identity:key==='robot'?'Android':undefined},96);
       return `<div class="watch-species">
-        <div>${draw(p.example,'command')}${draw(key==='robot'?'Sable Renn':key==='human'?'Theo Park':p.first[5]+' '+p.last[2],'engineering')}</div>
+        <div>${draw(p.example,'command')}${draw(key==='mubb'?p.example:key==='robot'?'Sable Renn':key==='human'?'Theo Park':p.first[5]+' '+p.last[2],'engineering')}</div>
         <div><strong>${key==='robot'?'Androids':p.name}</strong><small>${p.form}</small><p>${note}</p></div></div>`;
     }).join('')}</div>`;
   return comparison;
 }
 
 function peopleProfile(s,p){
-  const spec=provisions[p.id];
+  const spec=provisions[p.id],bio=communities[p.id];
+  const worlds=p.regions.reduce((n,id)=>n+seats[id].length-1,0);
   const living=p.regions.length>0;
   const places=p.regions.filter(id=>chartKnown(s,id));
   const portrait=p.id==='whalom'?icon('star'):avatar({name:p.example,species:p.id,
@@ -119,11 +124,16 @@ function peopleProfile(s,p){
   return `<article class="people-record">
     <div class="people-id">${portrait}<div><small>${p.form}</small><h3>${p.name}</h3>
     <span>${p.id==='whalom'?'Archive':p.id==='robot'?'Contact':'Example name'} · ${p.example}</span></div></div>
+    ${bio?`<p class="tags"><span class="tag">${bio.native?'Native':'Newcomer'}</span><span class="tag">${bio.life} years</span><span class="tag">${worlds} worlds</span></p>
+    <p><strong>${bio.trade}</strong> · ${bio.temper}. Individual histories vary.</p>`:''}
+    ${p.id==='mubb'?`<details><summary>Open the frame · meet Pimi Rook</summary>
+      <div class="people-id">${avatar({name:p.example,species:'mubb',showPilot:true},144)}
+        <p>Actual height 6 inches. The harness, shell and service headset travel between frames.</p></div></details>`:''}
     <p>${p.history}</p>
     ${spec?`<h4>${spec.council}</h4>
-      <p>${spec.food} · ${spec.kit} (+6 points in ${spec.role}). Buy personal supplies in a flagship crew profile.</p>
+      <p>${spec.food} · ${spec.kit} (+6% in ${spec.role}). Buy personal supplies in a flagship crew profile.</p>
       ${living?`<p>Local outfitters give their own crews 30% off and ${peoples[spec.ally].name} crews 15% under a supply agreement. Other imports require 60 standing for equipment.</p>`:''}`:''}
-    <h4>${p.id==='whalom'?'Status':'Aboard ship'}</h4><p>${p.work}</p>
+    <h4>${p.id==='whalom'?'Status':'Aboard ship'}</h4><p>${serviceNotes[p.id]??p.work}</p>
     ${living?`<h4>Recruitment · ${places.length} of ${p.regions.length} regions charted</h4>
       <p class="subtext">Local applicants are more common here. Port authorities and employers vary.</p>
       <div class="controls">${places.map(id=>profileLink('region',id,REGIONS[id].name)).join('')}</div>`:''}
@@ -137,6 +147,8 @@ function regionProfile(s, region, companies, factions) {
   return `<h3>${icon('star')} ${esc(region.name)}</h3><p>${esc(region.description)}</p>${populationLink(region.id)}
     <p class="subtext">${stops.filter(({ wild }) => !wild).length} ports · ${stops.filter(({ yard }) => yard).length} shipyards · Threat and port services from the chart</p>
     <button type="button" class="link-btn" data-action="map-region" data-arg="${esc(region.id)}">Open sector chart</button>
+    ${seats[region.id]?`<h4>${seats[region.id][0]} · inhabited worlds</h4>
+      <div class="controls">${stops.filter(p=>p.settledWorld).map(p=>chart(p.id,p.settledWorld+' · '+p.short)).join('')}</div>`:''}
     <div class="intel-columns">
       ${list('Ports and surveys', stops.map((stop) => `${chart(stop.id, stop.name)} <small>${stop.wild ? 'Survey site' : stop.yard ? 'Shipyard' : 'Port'} · Security ${s.securityOf(stop.id)}</small>`))}
       <div>${list('Known jumps', gates.map(({ a, b }) => `${chart(a, port(a))} to ${chart(b, port(b))}`))}

@@ -139,7 +139,8 @@ const MARCH_WORK = {
     ]
   }
 };
-export const OUTER_WORK = Object.fromEntries(Object.entries({ ...NORTH_WORK, ...INDUSTRIAL_WORK, ...DEEP_WORK, ...MARCH_WORK })
+import {districtWork} from './cluster.js';
+export const OUTER_WORK = Object.fromEntries(Object.entries({ ...NORTH_WORK, ...INDUSTRIAL_WORK, ...DEEP_WORK, ...MARCH_WORK, ...districtWork })
   .flatMap(([region, ports]) => Object.entries(ports).map(([origin, briefs]) => {
     const port = region + '-' + origin;
     return [port, briefs.map(([to, kind, cargo], index) => ({ id: port + '-' + (index + 1), to: region + '-' + to, kind, cargo }))];

@@ -1,3 +1,4 @@
+import {frameOf,communities} from '../data/communities.js';
 import {homeKit} from '../data/provisions.js';
 import { equipmentOf, personalBonus } from '../data/fieldEquipment.js';
 import { newCareer } from '../data/crewCareer.js';
@@ -80,7 +81,7 @@ export default class CrewMember {
     this.isCaptain = isCaptain;
   }
 
-  updateDaily(rng, { fatigueRange = [2, 6], fatigueMultiplier = 1, isOperating = true, moralePenaltyMultiplier = 1, shipIntegrity = 100, fatigueMoraleMult = 1 } = {}) {
+  updateDaily(rng, { fatigueRange = [2, 6], fatigueMultiplier = 1, isOperating = true, habitat=false, moralePenaltyMultiplier = 1, shipIntegrity = 100, fatigueMoraleMult = 1 } = {}) {
     const [fatigueMin, fatigueMax] = fatigueRange;
     const speciesFatigueRate = this.speciesModifiers.fatigueRate ?? 0;
     const adaptability = 1 - (this.speciesModifiers.adaptability ?? 0) * 0.4;
@@ -90,7 +91,10 @@ export default class CrewMember {
     const shutdownRecovery = isOperating ? 0 : rng.int(3, 6);
     const supplement=isOperating && this.specialStores>0 ? 1 : 0;
     if(supplement)this.specialStores--;
-    const fatigueDelta = fatigueGain - baselineRecovery - exhaustionRecovery - shutdownRecovery - supplement;
+    const rest=habitat&&isOperating&&['reptilian','proti','tendu'].includes(this.species)?1:0;
+    if(this.species==='mubb' && isOperating && this.frameCharge>0)
+      this.frameCharge=Math.max(0,this.frameCharge-(habitat?1:2));
+    const fatigueDelta = fatigueGain - rest - baselineRecovery - exhaustionRecovery - shutdownRecovery - supplement;
 
     this.fatigue = Math.max(0, Math.min(100, this.fatigue + fatigueDelta));
 
@@ -203,6 +207,9 @@ export default class CrewMember {
     // Ease into a 40% loss across the last thirty points. Veterans retain their relative advantage.
     const strain = clamp((this.fatigue - 70) / 30, 0, 1);
     let modifier = 1 + (Math.min(this.level, MAX_LEVEL) - 1) * LEVEL_EFFECT;
+    modifier+=communities[this.species]?.bonus?.[role]??0;
+    const frame=frameOf(this);
+    if(frame?.skill===role)modifier+=frame.gain;
     if (this.outfit && homeKit(this)?.role===role) modifier+=0.06;
     if (role === 'navigation') modifier += this.speciesModifiers.navigationBonus ?? 0;
     if (role === 'engineering') modifier += this.speciesModifiers.damageControl ?? 0;

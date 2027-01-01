@@ -1,4 +1,7 @@
+import {districts} from './cluster.js';
 export const COMPANY_OFFICES = {
+  ...Object.fromEntries(districts.map((d,i)=>[d.route,{port:d.id+'-c',contact:['Veni Spire','Ula Raft','Rin Tal','Beni Bell','Miru Peg'][i],
+    species:d.key,minimumRep:36+i*2,minimumStanding:60+i} ])),
   vesta: { port: 'arclight-yard', contact: 'Leena Saye', minimumRep: 35, minimumStanding: 60 },
   pilgrim: { port: 'penny-ferry', contact: 'Nurse Kit Anwar', minimumRep: 35, minimumStanding: 60 },
   longward: { port: 'ninefold-signal', contact: 'Dispatcher Mica Hsu', minimumRep: 40, minimumStanding: 65 },

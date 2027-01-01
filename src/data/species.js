@@ -1,5 +1,8 @@
 import { peoples } from './peoples.js';
 export const species = {
+  proti:{key:'proti',name:peoples.proti.name,code:'P',modifiers:{fatigueRate:.1}},
+  tendu:{key:'tendu',name:peoples.tendu.name,code:'T',modifiers:{durability:.15,fatigueRecovery:-.1}},
+  mubb:{key:'mubb',name:peoples.mubb.name,code:'B',modifiers:{}},
   insectoid: { key:'insectoid',name:peoples.insectoid.name,code:'X',
     modifiers:{fatigueRecovery:.2,flexibleRoles:.35,environmentSensitivity:.2} },
   human: {
@@ -40,5 +43,5 @@ export const species = {
   }
 };
 
-export const speciesKeys = Object.keys(species).filter(k=>peoples[k]);
+export const speciesKeys = Object.keys(peoples).filter(k=>species[k]);
 export const speciesLegend = speciesKeys.map((key) => `${species[key].code} = ${species[key].name}`);

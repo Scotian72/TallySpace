@@ -80,6 +80,8 @@ export function rescueBoard(s){
 }
 
 const utilities={
+  'mixed-habitat':'quarters/standard',dewTrap:'hold/dewBaskets',tideScope:'hold/hermetic',
+  silkSeal:'hold/coldchain',microJaw:'hold/pinRack',latchFrame:'hold/pinRack',
   'cargo-pods':'hold/expanded','extended-tanks':'reactor/auxiliary','engine-tune':'drive/sprint','armor-plating':'armor/heavy',
   'med-bay':'mission/infirmary','sensor-suite':'sensors/array','crew-refit':'quarters/standard','turret-hardpoint':'hardpoints/light',
   'reed-trauma-kit':'hold/coldchain','longward-baffles':'armor/spaced','mining-rig':'hold/oreCradles','graft-cold-lock':'hold/reliefCages',
