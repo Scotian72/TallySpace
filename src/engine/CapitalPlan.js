@@ -65,7 +65,18 @@ export function investment(s,forecast){
   const exposed=[{crew:s.company.crew,ship:s.ship},...s.fleet].flatMap(x=>x.crew.filter(c=>
     !c.isFounder && !c.isPartner && (c.level>=6 || c===x.ship.captain) &&
     (!c.employment || c.employment.end<=s.day) && !c.retirementDay));
-  const result={cycle,reserve,sale,watch,losses:losses.length,service,
+  // Do not confuse a profitable flagship with a self-supporting fleet.
+  // Costs recorded on escorts may protect revenue credited elsewhere.
+  const fleet=assets.reduce((b,{e,history})=>{
+    const net=e.totals.income-e.totals.costs;
+    b.net+=net;
+    if(net>0)b.earning++;
+    if(history?.days>=60 && history.periods.slice(0,2).every(p=>p.net<0))
+      b.review.push({name:e.ship.name,net,recent:history.periods.slice(0,2).reduce((a,p)=>a+p.net,0)});
+    return b;
+  },{count:assets.length,net:0,earning:0,review:[]});
+  fleet.review.sort((a,b)=>a.recent-b.recent);
+  const result={cycle,reserve,sale,watch,fleet,losses:losses.length,service,
     exposed:s.fleet.length>=4 && s.day>730?exposed.map(c=>c.name):[],
     gap:fixed.earliestGap,headroom:fixed.closingCash-reserve};
   if(!forecast)return {...result,decision:'Dock at a yard for a live purchase quote'};
@@ -76,12 +87,12 @@ export function investment(s,forecast){
   const margin=ready?delayed:null;
   const cost=cash.upfront+staff.signing+comparison.charter;
   const payback=margin>0?Math.ceil(cost/margin):null;
-  const decision=staff.missing?'Recruit before expanding':
-    cash.blocker || cash.firstGap || cash.closing<reserve || fixed.earliestGap?'Keep cash in reserve':
+  const decision=forecast.stress?.warning??(staff.missing?'Recruit before expanding':
+    cash.blocker || cash.firstGap || cash.closing<reserve || forecast.stress?.cash<reserve || fixed.earliestGap?'Keep cash in reserve':
     !ready?'Wait for work that survives delivery':
     !(margin>0)?'Pass on this hull for now':
     losses.length?'Check the losing ships first':
     cycle.cut?'Hold through the credit squeeze':
-    fit.profitable<2?'Try a single job before committing':'Consider a cash purchase';
+    fit.profitable<2?'Try a single job before committing':'Consider a cash purchase');
   return {...result,decision,margin,payback,closing:cash.closing};
 }

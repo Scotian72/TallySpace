@@ -1,3 +1,4 @@
+import { normalStock } from './Trade.js';
 import { signature } from '../data/wardroom.js';
 import {report as companyCircular} from './Dispatches.js';
 import { businessCycle, contractCut } from './BusinessCycle.js';
@@ -181,6 +182,15 @@ export function contractWorld(s) {
   const cycle=businessCycle(s);
   return {
     freightCut: contractCut(cycle,'Freight'),
+    freightRate: (from,to,cargo) => {
+      if(!s.setupChoices?.tiered || s.day<=365 || s.derelict?.status!=='rescued' ||
+         !s.fleet.length || s.reputation<35 || standingOf(s,from)<40)return 0;
+      const item={'hydroponic stock':'food','medical supplies':'medicine','water ice':'water',
+        'reactor shielding':'metals'}[cargo]??'parts';
+      const target=normalStock(to,item),actual=s.market.stations[to]?.[item]?.stock??target;
+      const shortage=Math.max(0,1-actual/Math.max(1,target));
+      return 18+Math.min(12,Math.floor((s.reputation-35)/4))+Math.round(18*shortage);
+    },
     regionalDispatch: s.setupChoices?.tiered && s.derelict?.status === 'rescued',
     companyCanPost: (id, type) => companyCanPost(s, id, type),
     laneOpen: (a, b) => laneOpen(s, a, b),

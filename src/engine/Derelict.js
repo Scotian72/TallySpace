@@ -11,6 +11,7 @@ import { POSTS } from '../data/officers.js';
 import { initialBay } from './Hangar.js';
 import { recordWageClaim } from './WageArrears.js';
 import { recordDeparture } from './CrewDepartures.js';
+import {COMPANY_SITE} from '../data/companyDevelopment.js';
 import { serviceBlocker } from './HullLifecycle.js';
 
 const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
@@ -498,9 +499,51 @@ export function serializeDerelict(s) {
   return JSON.parse(JSON.stringify(s.derelict));
 }
 
+// The core stays with the original hull. A yard can read its data
+// while the ship is away. Benefits start only after the review date.
+export const whalomStages=[
+  {name:'Recover the phase governor',price:9600,days:28,effect:'Save 1 unit of cruise fuel per day.'},
+  {name:'Translate the drive tables',price:48000,days:180,effect:'Increase cruise speed by 8%.'},
+  {name:'Restore the mass balancer',price:165000,days:365,effect:'Save a second unit of cruise fuel per day.'}
+];
+export function whalomLevel(s){
+  const d=s.derelict;
+  if(!d?.core || d.status!=='rescued' || !d.registry || d.registry!==s.ship.registry ||
+    s.ship.templateId!=='petrel' || !systemDone(s,'computer'))return 0;
+  return d.core.stage-Number(d.core.due>s.day);
+}
+export function coreView(s){
+  const d=s.derelict;
+  if(d?.status!=='rescued' || !d.registry || d.registry!==s.ship.registry || s.ship.templateId!=='petrel')return null;
+  const level=whalomLevel(s),step=whalomStages[level];
+  const blocker=!systemDone(s,'computer')?'Restore the main computer.':
+    !step?'Research complete.':d.core?.due>s.day?'Research due day '+d.core.due:
+    serviceBlocker(s.ship) || (s.ship.travelPlan || !s.hasShipyard() || s.ship.activeContract?'Dock free of contracts at a shipyard.':
+    level>0&&!s.activeCrew().some(c=>c.attributes.engineering>=55)?'Requires an active engineer with 55 skill.':
+    level===2&&!Object.values(s.outposts.projects).some(p=>p.station?.opened&&p.online)&&!s.ownShipyardOnline(COMPANY_SITE.port)?
+      'Bring a frontier station or the Kiln yard online.':s.company.cash<step.price?'Insufficient funds.':null);
+  return {level,step,blocker};
+}
+export function studyCore(s){
+  const stop=s.guard();
+  if(stop)return stop;
+  const view=coreView(s);
+  if(!view||view.blocker)return s.say(view?.blocker??'Return to the rescued ship.',false);
+  const {level,step}=view;
+  s.company.cash-=step.price;
+  s.trackFinance({otherExpense:step.price});
+  s.derelict.core={stage:level+1,due:s.day+step.days};
+  return s.say(step.name+' · review due day '+s.derelict.core.due+'. You can keep flying.');
+}
+
 export function loadDerelict(s, raw, toCrew) {
   if (!raw) { s.derelict = null; return; }
   s.derelict = { ...raw, crew: (raw.crew ?? []).map(toCrew) };
+  const core=raw.core;
+  delete s.derelict.core;
+  if(raw.status==='rescued'&&raw.registry&&Number.isSafeInteger(core?.stage)&&core.stage>=1&&core.stage<=3&&
+    Number.isSafeInteger(core.due)&&core.due>=(raw.endedDay??1)+whalomStages.slice(0,core.stage).reduce((a,r)=>a+r.days,0)&&
+    core.due<=s.day+whalomStages[core.stage-1].days)s.derelict.core={stage:core.stage,due:core.due};
   for (const person of s.derelict.crew) {
     if (!Number.isSafeInteger(person.shipWage) || person.shipWage < person.wage || person.shipWage > 100000 || person.isPartner) {
       delete person.shipWage;

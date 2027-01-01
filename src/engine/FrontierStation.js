@@ -1,3 +1,4 @@
+import {lines} from '../data/fabrication.js';
 import { OUTPOST_SITES } from '../data/frontierOutpost.js';
 import RNG from './RNG.js';
 import { scheduleRepairs } from './HullLifecycle.js';
@@ -62,10 +63,11 @@ export function loadStation(raw, project, s, rivals) {
     book.handled=amount(raw.handled,s.day*10);
     book.handlingIncome=amount(raw.handlingIncome,book.handled*10000);
   }
+  if(Object.hasOwn(lines,raw.product))book.product=raw.product;
   if(raw.pauseMachining===true)book.pauseMachining=true;
   if(raw.machining){
     const x=raw.machining,lots=amount(x.lots,Math.min(book.made,Math.floor(s.day/7)*5));
-    book.machining={lots,gross:amount(x.gross,lots*4200),wages:lots*540,
+    book.machining={...(Object.hasOwn(lines,x.product)?{product:x.product}:{}),lots,gross:amount(x.gross,lots*4200),wages:lots*540,
       day:amount(x.day,s.day),last:amount(x.last,Math.min(lots,5)),
       customer:typeof x.customer==='string'?x.customer.slice(0,60):''};
   }
@@ -153,11 +155,20 @@ export function stationAction(s, project, action, note, pay) {
     return s.say('Station construction authorized. The depot will keep supplying the site during assembly.');
   }
   if (!station?.opened) return s.say('Open the station first.', false);
+  if(action.startsWith('station-product-')){
+    const key=action.slice('station-product-'.length);
+    if(!project.colony?.opened || !station.workshop || (key!=='default'&&!Object.hasOwn(lines,key)))
+      return s.say('Open a colony workshop and choose a valid line.',false);
+    if(key==='default')delete station.product;
+    else station.product=key;
+    delete station.pauseMachining;
+    return s.say('Next production review · '+(lines[key]?.name??'Standard workshop'));
+  }
   if(action==='station-machining'){
-    if(!project.colony?.opened||OUTPOST_SITES[project.port].water)return s.say('Requires a dry-world colony.',false);
+    if(!project.colony?.opened||(!station.product&&OUTPOST_SITES[project.port].water))return s.say('Requires a dry-world colony.',false);
     if(station.pauseMachining)delete station.pauseMachining;
     else station.pauseMachining=true;
-    return s.say(station.pauseMachining?'Pump orders paused.':'Weekly pump orders enabled.');
+    return s.say(station.pauseMachining?'Workshop orders paused.':'Weekly workshop orders enabled.');
   }
   if(action==='station-rations'){
     if(!project.colony?.opened)return s.say('Land the founding party first.',false);

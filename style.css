@@ -2992,3 +2992,14 @@ button.ops-row:hover {border-color:var(--accent)}
 .people-record p{margin:.35rem 0 .75rem}
 .people-record .controls{display:flex;flex-wrap:wrap;gap:.6rem}
 @media(max-width:510px){.people-id{gap:.7rem}.people-id .avatar{width:70px;height:70px}.people-record{padding:.7rem}.people-index .link-btn{min-height:44px}}
+
+.watch-guide{box-sizing:border-box;background:#0a1627;color:#dfeefa;max-width:660px;padding:12px;margin:10px auto;border:2px solid #335373}
+.watch-title{font:bold 18px/1.5 monospace;letter-spacing:1px;color:#fdd789;margin:4px 0 10px}
+.watch-title span{color:#50d4b0}
+.watch-species{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:15px;padding:12px 4px;border-top:1px solid #395372}
+.watch-species>div:first-child{display:flex;gap:5px}
+.watch-species .avatar{width:96px;height:96px;border-radius:0}
+.watch-species strong{color:#7ee9d4;font:bold 22px/1.3 monospace}
+.watch-species small{display:inline-block;color:#c2cee7;margin-left:10px;font-size:14px}
+.watch-species p{font:16px/1.38 system-ui;color:#e4edf7;margin:4px 0 0}
+@media(max-width:650px){.watch-species>div:first-child{flex-direction:column}.watch-species .avatar{width:64px;height:64px}.watch-species small{display:block;margin:0}.watch-title{font-size:15px}.watch-species{gap:10px}.watch-species p{font-size:15px}}

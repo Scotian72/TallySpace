@@ -15,7 +15,8 @@ import { scoutRound, scoutView, buyFix, loadScouts, publicRace } from './RivalSu
 import { reserveBalance } from './CashPlan.js';
 import { buyBlocker, deliverGoods, holdUsed, normalStock, quote, receiveStock, reservedFor, sellBlocker, settleCargoSale } from './Trade.js';
 import { record } from './FrontierAccounts.js';
-import { boxedSurplus, outputReserve } from './ResourcePlan.js';
+import {lines} from '../data/fabrication.js';
+import { boxedSurplus, outputReserve, exportFloor } from './ResourcePlan.js';
 import { COMPANIES, COMPANY_CARRIERS } from '../data/companies.js';
 import { BUSINESS } from '../data/companyEconomy.js';
 import { OUTPOST_SITES } from '../data/frontierOutpost.js';
@@ -227,7 +228,7 @@ const buyers=COMPANIES.filter(c=>!COMPANY_CARRIERS[c.id] && c.tier!=='local');
 // solvent buyer can commission a piece. Its payment includes fitting labour.
 export function machineOrders(s) {
   if(s.day%7)return;
-  const sites=Object.values(s.outposts.projects).filter(p=>!OUTPOST_SITES[p.port].water &&
+  const sites=Object.values(s.outposts.projects).filter(p=>(p.station?.product || !OUTPOST_SITES[p.port].water) &&
     p.commerce?.enabled && p.station?.workshop && p.station.running && !p.station.pauseMachining &&
     p.station.machining?.day!==s.day && terminalCapacity(s,p));
   if(!sites.length)return;
@@ -238,7 +239,9 @@ export function machineOrders(s) {
     const book=st.machining??={lots:0,gross:0,wages:0};
     Object.assign(book,{day:s.day,last:0,customer:''});
     const spare=st.parts-Math.max(FRONTIER_COMMERCE.factoryReserve,outputReserve(p,'parts'));
-    const cap=Math.min(5,terminalCapacity(s,p),spare);
+    const line=lines[st.product];
+    const inputs=line ? (p.stores[line.input]??0)-Math.max(12,exportFloor(p,line.input)) : 5;
+    const cap=Math.min(5,terminalCapacity(s,p),spare,inputs);
     if(cap<1)continue;
     for(let j=0;j<buyers.length;j++){
       const c=buyers[(week+j)%buyers.length],r=s.firmBooks[c.id];
@@ -246,7 +249,8 @@ export function machineOrders(s) {
         (s.accords?.sanction?.target===c.id&&s.accords.sanction.until>s.day))continue;
       const demand=BUSINESS.demand[(week+buyers.indexOf(c))%BUSINESS.demand.length];
       if(demand<80+cut)continue;
-      const price=Math.round((2460+10*demand)*(1-cut/100));
+      if(line&&!line.buyers.includes(c.id))continue;
+      const price=Math.min(4200,Math.round(((line?.base??2460)+10*demand)*(1-cut/100)));
       const n=Math.min(cap,r.units,Math.floor((r.cash-48000)/price));
       if(n<1)continue;
       const gross=price*n,wages=540*n;
@@ -254,6 +258,10 @@ export function machineOrders(s) {
       r.overhead+=gross;
       used.add(c.id);
       st.parts-=n;
+      if(line){
+        book.product=st.product;
+        p.stores[line.input]-=n;
+      }else delete book.product;
       book.lots+=n; book.last=n; book.gross+=gross; book.wages+=wages; book.customer=c.name;
       s.company.cash+=gross-wages;
       s.trackFinance({income:gross,otherExpense:wages});

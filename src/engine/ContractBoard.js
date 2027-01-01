@@ -83,7 +83,8 @@ export default class ContractBoard {
         delete job.companyId;
         job.feeder = true;
         job.durationDays = laneDays(origin,to);
-        job.payout = Math.round((1550 + job.durationDays * 1750 + job.risk * 22) * (0.9 + reputation / 400) * (1-(world?.freightCut??0)/100));
+        const rate=world.freightRate?.(origin.id,to.id,job.cargo)??0;
+        job.payout = Math.round((1+rate/100)*(1550 + job.durationDays * 1750 + job.risk * 22) * (0.9 + reputation / 400) * (1-(world?.freightCut??0)/100));
         job.notes = [...job.notes, 'Regional feeder · public port budget'];
         this.contracts.push(job);
       }
@@ -126,8 +127,13 @@ export default class ContractBoard {
     const repMult = PAY.repBase + reputation * PAY.repSlope;
     const premium = reputation >= 50 && this.rng.next() < 0.2;
     const local = world ? world.pay(origin.id, destination.id, type) : { mult: 1, notes: [] };
-    const payout = Math.round((PAY.base + durationDays * (PAY.perDay + risk * PAY.perDayRisk)) * rules.payMult * repMult * (premium ? 1.2 : 1) * local.mult * (1 + this.rng.int(-8, 10) / 100));
+    let payout = Math.round((PAY.base + durationDays * (PAY.perDay + risk * PAY.perDayRisk)) * rules.payMult * repMult * (premium ? 1.2 : 1) * local.mult * (1 + this.rng.int(-8, 10) / 100));
     const cargo = requestedCargo ?? this.rng.pick(TYPE_FLAVOR[type]);
+    const rate=type==='Freight'?world?.freightRate?.(origin.id,destination.id,cargo)??0:0;
+    if(rate){
+      payout=Math.round(payout*(100+rate)/100);
+      local.notes.push('Consolidated freight · standing and demand +'+rate+'%');
+    }
     const serial = this.nextId++;
     const companyId = companyForJob(serial, origin.region, type, reputation, world?.companyCanPost);
     return {

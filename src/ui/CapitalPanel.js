@@ -59,6 +59,11 @@ export function capitalPanel(s,forecast,esc){
   return `<section class="panel market-scan" aria-label="HQ capital review">
     <div class="panel-head"><h2>HQ · Capital review</h2><span>${esc(c.phase)}</span></div>
     <strong>${esc(r.decision)}</strong>
+    ${r.fleet.count?`<p class="${r.fleet.net<0?'warning':'subtext'}">Auxiliary ships · ${r.fleet.earning} of ${r.fleet.count} ahead · ${signed(r.fleet.net)} lifetime net across current hulls. Flagship and formation receipts are separate.</p>
+    ${r.fleet.review.length?`<details><summary>Two losing months · ${r.fleet.review.length} to review</summary>
+      ${r.fleet.review.map(x=>`<p>${esc(x.name)} · ${signed(x.recent)} over 60 days · ${signed(x.net)} lifetime</p>`).join('')}
+      <small>Check what escorts protect and suppliers deliver. Compare the cost of a new assignment with keeping the hull idle.</small></details>`:''}`:''}
+    ${forecast?.stress?`<p class="${forecast.stress.cash<r.reserve?'warning':'subtext'}">After 8 idle weeks from delivery · ${signed(forecast.stress.cash)} cash purchase · ${signed(forecast.stress.financed)} financed if approved. Includes ${gt(forecast.stress.service+forecast.stress.contingency)} reserved for service and wear, back pay and any charter. No bookings assumed.</p>`:''}
     ${forecast?`<p>${esc(forecast.name)} · ${signed(r.closing)} after purchase and idle period · ${gt(r.reserve)} protected</p>
     <small>${r.margin==null?'No profitable board job available by delivery.':'Best current run with two days of delays and 25% higher fuel costs · '+signed(r.margin)+
       (r.payback?' · '+r.payback+' similar trips to recover the cash outlay. Repeat work is uncertain.':' · no payback at this rate.')}</small>`:''}

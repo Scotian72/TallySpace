@@ -1,5 +1,6 @@
-import { TASK_FLEET_RULES } from '../data/fleetCommand.js';
-import { operatingView } from './OperatingAccounts.js';
+import { TASK_FLEET_RULES, operatorHullLimit } from '../data/fleetCommand.js';
+import {renewal} from './Solvency.js';
+import { operatingView, historyView } from './OperatingAccounts.js';
 import * as Watches from './ShipCompanies.js';
 // Compare today's posted work using a new crew and an empty hold. The quote
 // never generates an offer, buys fittings, reserves cargo or moves a real ship.
@@ -166,8 +167,34 @@ export function usedWatch(s, listing) {
   const pay = staff.pay + staff.missing*estimate;
   const berth = s.getFleetDockFee(s.ship.location);
   const extra = (pay-staff.existingPay+berth)*reviewDays + staff.signing;
-  return {missing:staff.missing, pay, days:reviewDays, berth, extra,
+  // Stress test two quiet billing periods. Hold the first uninsured
+  // service in reserve even though the new owner has two years of cover.
+  const stress=expansionStress(s,listing,model,staff,pay,berth,estimate);
+  return {stress,missing:staff.missing, pay, days:reviewDays, berth, extra,
     cashLeft:cashProjection(s,reviewDays).closingCash-listing.price-extra};
+}
+
+function expansionStress(s,listing,model,staff,pay,berth,estimate){
+  const wait=listing.wait??0;
+  const forecast=cashProjection(s,56+wait), q=quoteFleetShip(s,{price:listing.value??listing.price,paid:listing.paid??0});
+  const charter=!s.fleetCommand.chartered && s.fleet.length+1>=operatorHullLimit(false)
+    ? TASK_FLEET_RULES.charterPrice : 0;
+  const service=renewal({...model,acquiredDay:s.day},Math.ceil((s.day+730)/28)*28);
+  const contingency=Math.ceil(q.price*Math.max(0,100-(listing.condition??100))/200);
+  const claims=s.getWageArrears().total;
+  const idle=pay-staff.existingPay+berth;
+  const held=charter+service+contingency+claims+staff.signing+staff.missing*estimate;
+  const cash=forecast.closingCash-56*idle-held-q.due;
+  const first=q.owed?Math.max(s.day+wait+1,s.loan.nextDueDay):s.day+wait+14;
+  const payments=forecast.rows.slice(wait).reduce((n,row)=>n+row.loan,0);
+  const financed=cash+q.principal+payments-q.weeklyPayment*forecast.rows.filter(r=>r.day>=first&&(r.day-first)%7===0).length;
+  const recent=s.fleet.map(e=>historyView(e.ship,s.day)?.periods?.slice(0,2)??[]);
+  const losing=recent.filter(rows=>rows.length===2 && rows.every(r=>r.days===30&&r.net<0)).length;
+  const short=s.fleet.filter(e=>!e.ship.laidUp&&(!e.ship.captain||e.crew.length<e.ship.minCrew)).length;
+  const warning=claims?'Clear back pay first':short?'Fill existing watches':staff.missing?'Recruit before buying':
+    losing && losing*2>=s.fleet.length?'Review losses on existing ships':null;
+  return {cash,financed,warning,losing,short,service,contingency,claims,charter,
+    existing:forecast.total,daily:Math.ceil(pay+berth+service/28),signing:held-claims-charter-service-contingency};
 }
 
 function financialOutlook(s, candidate, staff, quote, wait, berth, charter) {
@@ -255,5 +282,6 @@ export function fleetAcquisition(s, { design, selection } = {}) {
   };
   return { candidates: candidates.map(({ id, name, value }) => ({ id, name, value })), selection: candidate.id, port,
     readyDay: s.day + candidate.wait, deposit: candidate.deposit ?? 0, wait: candidate.wait, name: candidate.name, staff, fit, berth, budget, berthDays, reviewDays,
+    stress:expansionStress(s,candidate,model,staff,staff.pay+staff.unfilledPay,berth,Math.max(180,s.payScales?.crew??0)),
     comparison, idleCash: idleDays(budget.cash), idleFinanced: idleDays(budget.financed) };
 }

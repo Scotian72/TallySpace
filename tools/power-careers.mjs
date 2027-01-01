@@ -23,6 +23,8 @@ import { powerProblems } from '../src/engine/PowerIndustry.js';
 // these opt-in founders can seek a charter and buy past the old four-hull cap.
 // Optional payroll-watch scenario. Default runs keep the original spending policy.
 const payrollWatch=process.env.BOT_PAYROLL_WATCH==='1';
+import {usedWatch} from '../src/engine/YardComparison.js';
+const planning=process.env.BOT_CAPITAL==='1';
 const builders=process.env.BOT_BUILDERS==='1';
 const delegate=process.env.BOT_DELEGATE==='1';
 const fallback=process.env.BOT_CIVILIAN==='1';
@@ -49,6 +51,12 @@ function contractFilter(bot, types) {
   };
 }
 
+function prudent(s,o,finance=false){
+  const {stress}=usedWatch(s,o);
+  return !stress.warning && (finance?stress.financed:stress.cash)>25000 &&
+    s.fleet.every(e=>s.day-e.acquiredDay>=90);
+}
+
 function expand(bot,milestones,issues) {
   const s=bot.session;
   const base=bot.manageFleet.bind(bot);
@@ -65,6 +73,11 @@ function expand(bot,milestones,issues) {
       const buffer=100000+(needsCharter?TASK_FLEET_RULES.charterPrice:0);
       const offers=s.getShipMarket().filter(o=>(!paced||['pathfinder','kestrel'].includes(o.classId))&&o.condition>=72&&o.price+buffer<s.company.cash &&
         !hullClearance(s,SHIP_CLASSES[o.classId].design)).sort((a,b)=>a.price-b.price);
+      if(bot.purchaseCheck){
+        const ready=offers.filter(o=>bot.purchaseCheck(o));
+        ready.sort((a,b)=>usedWatch(s,a).pay-usedWatch(s,b).pay);
+        offers.splice(0,offers.length,...ready);
+      }
       if(needsCharter && offers.length && !s.getFleetCommandView().charterBlocker &&
          s.fleetCommandAction('charter').ok)milestones.charter=s.day;
       for(const o of offers){
@@ -111,6 +124,11 @@ function play(id){
   bot.exerciseFamily=['support','roster'].includes(process.env.FAMILY_POLICY);
   bot.legacyPolicy=['support','selective','roster'].includes(process.env.FAMILY_POLICY)?process.env.FAMILY_POLICY:null;
   const meta={cabin:bot.exerciseCabin,academy:bot.exerciseAcademy,familyPolicy:bot.legacyPolicy,founding:s.legacy.origin,economy,id,profile,variant,origin:s.ship.location,startingLoan:s.loan.balance,seed,archetypeId,specialty,initial:s.company.cash,days};
+  if(planning&&['expansion','freight'].includes(profile)){
+    meta.capitalReview=true;
+    if(process.env.BOT_RESERVE_SKIFF==='1')meta.reserveSkiff=bot.reserveSkiff=true;
+    bot.purchaseCheck=(o,finance=false)=>prudent(s,o,finance);
+  }
   if(profile==='miner')miner(bot,milestones,i);
   if(profile==='expansion')expand(bot,milestones,issues);
   if(profile==='freight')contractFilter(bot,['Freight','Passenger','Emergency Delivery','Courier']);
@@ -235,10 +253,12 @@ function play(id){
         }
         if(buildFleet && s.company.cash>1500000 && s.day>=nextHull && s.currentSystem.yard &&
             !s.ship.travelPlan && !s.ship.activeContract && s.fleet.length<11 && s.fleet.every(e=>e.ship.captain && e.crew.length>=e.ship.minCrew)){
-          if(s.fleet.length+1>=operatorHullLimit(s.fleetCommand.chartered) && !s.getFleetCommandView().charterBlocker)
-            s.fleetCommandAction('charter');
           const offers=s.getShipMarket().filter(o=>['kestrel','pathfinder'].includes(o.classId)&&o.condition>=75).sort((a,b)=>a.price-b.price);
-          for(const o of offers)if(s.buyUsedForFleet(o.id,false).ok){nextHull=s.day+180;break;}
+          if(bot.purchaseCheck)nextHull=s.day+14;
+          const ready=bot.purchaseCheck?offers.filter(o=>bot.purchaseCheck(o)):offers;
+          if((ready.length||!bot.purchaseCheck)&&s.fleet.length+1>=operatorHullLimit(s.fleetCommand.chartered) && !s.getFleetCommandView().charterBlocker)
+            s.fleetCommandAction('charter');
+          for(const o of ready)if(s.buyUsedForFleet(o.id,false).ok){nextHull=s.day+180;break;}
         }else if(!builders && s.company.cash>1000000&&s.fleet.length<3&&s.currentSystem.yard&&!s.ship.travelPlan&&!s.ship.activeContract){
           for(const o of s.getShipMarket().filter(x=>x.condition>=80 && x.price<450000).sort((a,b)=>a.price-b.price)){
             if(s.buyUsedForFleet(o.id,false).ok)break;

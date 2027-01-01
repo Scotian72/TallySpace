@@ -22,6 +22,7 @@ import { recordPanel } from './CompanyRecordUI.js';
 // one delegated listener hands them to main.js, which calls the engine,
 // autosaves and re-renders. Nothing here changes game state directly.
 import { carrierBranches, carrierOperation } from '../engine/CompanyMarket.js';
+import {lines as industrialLines} from '../data/fabrication.js';
 import { COMPANIES, COMPANY_BY_ID, COMPANY_TIERS } from '../data/companies.js';
 import { companyOffer } from './CompanyWork.js';
 import { informedBid, investigationPanel, profileLink, profilesPanel } from './IntelligenceUI.js';
@@ -141,7 +142,7 @@ import { PORT_RECRUITMENT, SURVIVOR_BERTH_DAYS } from '../data/crewArchetypes.js
 import { GROWTH_RULES, SKILLS, SKILL_LABELS, SKILL_SHORT as SKILL_ABBR } from '../data/growth.js';
 import { roleRatings, bestRole, marketWage, valueLabel, specialtyNames, skillCeiling, practiceProgress } from '../engine/Growth.js';
 import * as Derelict from '../engine/Derelict.js';
-import { DERELICT_RULES, DERELICT_SYSTEMS, SYSTEM_ORDER, DERELICT_SALVAGE, DERELICT_LORE, pronounsOf } from '../data/derelict.js';
+import { SKIFF, DERELICT_RULES, DERELICT_SYSTEMS, SYSTEM_ORDER, DERELICT_SALVAGE, DERELICT_LORE, pronounsOf } from '../data/derelict.js';
 
 export function esc(value) {
   return String(value ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
@@ -3108,9 +3109,15 @@ export default class UIController {
         scrapped: `You stripped her on day ${d.endedDay} and sold what was worth taking for ${money(d.scrapValue ?? 0)}.`
       }[d.status];
       const blocker = Derelict.computerBlocker(s);
+      const core=Derelict.coreView(s);
+      const research=core?`<details><summary>Whalom systems · ${core.level} of 3 recovered</summary>
+        <p>Only this hull can use the original governor. You can fly while the yard studies its records.</p>
+        <ol>${Derelict.whalomStages.map((step,i)=>`<li>${step.name} · ${i<core.level?'Online':money(step.price)+' / '+step.days+' days'}<br>${step.effect}</li>`).join('')}</ol>
+        ${core.blocker?`<p>${esc(core.blocker)}</p>`:`<button type="button" data-action="study-core" ${s.isOver?'disabled':''}>${core.step.name} · ${money(core.step.price)}</button>`}
+        </details>`:'';
       const computer = d.status === 'rescued' && !Derelict.systemDone(s, 'computer')
         ? `<p>Her main computer is still down (slower, and −2% on every job). Any shipyard can restore it.</p><button type="button" data-action="derelict-computer" ${blocker || s.isOver ? 'disabled' : ''}>Restore the main computer (${money(DERELICT_SYSTEMS.computer.parts)} · ${DERELICT_RULES.computerDays} days)</button>${blocker ? ` <span class="subtext">${esc(blocker)}</span>` : ''}` : '';
-      el.innerHTML = `<div class="panel"><div class="panel-head"><h2>${heading}</h2></div><p>${text}</p>${computer}${lore}${manifestPanel(s)}</div>${logHtml}`;
+      el.innerHTML = `<div class="panel"><div class="panel-head"><h2>${heading}</h2></div><p>${text}</p>${computer}${research}${lore}${manifestPanel(s)}</div>${logHtml}`;
       return;
     }
 
@@ -3464,11 +3471,16 @@ export default class UIController {
     return `<section class="cost-window">
       ${year?`<b>${year.days===365?'Rolling year':year.days+' days recorded'} · ${signed(year.net)}</b>
         <small>${money(year.sales)} sales · ${money(year.freight)} freight · ${money(year.watch)} guard. ${year.net<0?money(-year.net)+' company subsidy needed.':'Operating costs covered.'} Excludes construction.</small>`:''}
-      ${station?.opened&&colony?.opened?`<details><summary>${dry?'Pump workshop · '+(station.pauseMachining?'paused':(pumps?.lots??0)+' assemblies sold'):'Farm exports · supply dry colonies'}</summary>
-        ${dry?`<p>Fit up to 5 pumps per week for visiting firms. Each needs 1 factory part and 540 GT in wages. Keep the factory, workshop, carrier services and supply agreement running with at least 24 staff and a healthy colony. Orders stop during blockades.</p>
-        <div class="controls">${control('station-machining',station.pauseMachining?'Resume pump orders':'Pause pump orders')}</div>
+      ${station?.opened&&colony?.opened?`<details><summary>Workshop · ${industrialLines[station.product]?.name??(dry?'Pumps':'Farm exports')}${station.pauseMachining?' · paused':''}</summary>
+        <p>Each weekly order uses 1 finished factory part, 540 GT in wages and the listed orbital input per unit. Maximum 5 units. Buyers must have cash and a working fleet. Keep 24 staff, carrier services, factory, workshop and supply agreement active. Blockades and shortages stop orders.</p>
+        ${Object.entries(industrialLines).map(([key,line])=>`<div><strong>${line.name}</strong> · 1 ${line.input} · ${line.base} GT base plus demand
+          <small>Markets · ${line.buyers.map(id=>REGIONS[COMPANY_BY_ID[id].regions[0]].name).join(' · ')}</small>
+          <div class="controls">${station.product===key?'Selected':control('station-product-'+key,'Make '+line.name.toLowerCase())}</div></div>`).join('')}
+        <div class="controls">${station.product?control('station-product-default',dry?'Restore pumps':'Stop finishing'):''}
+        ${dry||station.product?control('station-machining',station.pauseMachining?'Resume orders':'Pause orders'):''}</div>
+        ${dry?'<small>Pumps use no additional orbital input.</small>':''}
         ${pumps?`<p>Day ${pumps.day} · ${pumps.last} sold ${esc(pumps.customer)}</p>
-        <small>${money(pumps.gross)} sales · ${money(pumps.wages)} wages · ${signed(pumps.gross-pumps.wages)} before production and freight.</small>`:''}`:''}
+        <small>All lines · ${pumps.lots} sold · ${money(pumps.gross)} sales · ${money(pumps.wages)} wages · ${signed(pumps.gross-pumps.wages)} before production and freight.</small>`:''}
         <p>Set up regular HQ routes between colonies. Wet worlds set aside boxed food and water. Dry worlds set aside factory parts. Each shipment still needs a ship or an outside bid. Your own sites share stock and pay freight.</p>
       </details>`:''}
       ${station?.opened?`<details><summary>Flight ration workshop · ${station.pauseCanning?'paused':(cans?.lots??0)+' lots packed'}</summary>
@@ -3914,6 +3926,16 @@ export default class UIController {
     </details>`;
   }
 
+  consolidatedTerms(s){
+    if(!s.setupChoices?.tiered||s.derelict?.status!=='rescued')return '';
+    const standing=s.standingAt(s.ship.location);
+    const needs=[s.day<=365?'reach year two':null,!s.fleet.length?'operate a second ship':null,
+      s.reputation<35?'reach 35 reputation':null,standing<40?'earn 40 local standing':null].filter(Boolean);
+    return `<details><summary>Consolidated freight · ${needs.length?'qualifying':'eligible'}</summary>
+      <p>Reputation ${Math.floor(s.reputation)} · local standing ${Math.floor(standing)}. ${needs.length?'To qualify, '+needs.join(', ')+'.':'Watch for consolidated rates on new postings.'}</p>
+      <small>Eligible freight quotes include 18% for consolidation, up to 12 more points for reputation and up to 18 for scarce goods. Buyers can run out of funds. Check expenses before accepting.</small></details>`;
+  }
+
   renderContracts(s, suggestedId, directWork = []) {
     const mailFor=mailMatch(s);
     const { ship } = s;
@@ -4010,6 +4032,7 @@ export default class UIController {
       ${manifestPanel(s)}
       ${dockTender(s,esc)}
       ${trialControl}
+      ${this.consolidatedTerms(s)}
       ${investigationPanel(s)}
       ${directory.length ? `<details class="commission-desk" id="commission-desk" ${deskOpen ? 'open' : ''}>
         <summary>Specialist and regional commissions</summary>
@@ -4254,6 +4277,9 @@ export default class UIController {
     const docked = !ship.travelPlan;
     const here = s.currentSystem;
     const bay = s.getHangarView();
+    const skiffEntry=bay?.state==='deployed'?s.getFleetShip(s.ship.hangar.fleetId):null;
+    const skiffBook=skiffEntry?.totals??s.ship.hangar?.accounts?.totals;
+    const skiffRecent=skiffEntry&&historyView(skiffEntry.ship,s.day);
     const compartments = Object.entries(ship.compartments).sort(([a], [b]) => (a === 'hull' ? -1 : b === 'hull' ? 1 : 0)).map(([k, v]) => `
       <div class="comp-row"><span>${esc(COMPARTMENT_LABELS[k] ?? k)}${['hull', 'engines', 'lifeSupport', 'reactor'].includes(k) ? ' <b title="Critical system">★</b>' : ''}</span>${bar(v, { color: conditionColor(v) })}<span class="comp-val">${v}%</span></div>`).join('');
 
@@ -4279,6 +4305,9 @@ export default class UIController {
         <div class="panel-head"><h2>Hangar</h2>${bay.state === 'berthed' ? this.assetButton('bay/flagship/skiff', 'Skiff profile') : ''}<span class="subtext">${bay.state === 'berthed' ? '1/1 berth occupied' : 'Berth open'}</span></div>
         <p>${bay.state === 'empty' ? 'The skiff was sold.' : `<strong>${esc(bay.name)}</strong> · ${bay.state === 'berthed' ? 'aboard the Kittiwake' : bay.port
           ? `${bay.underway ? 'en route to' : 'docked at'} ${esc(systemById[bay.port].name)}` : 'away from the company'}`}</p>
+        ${bay.state!=='empty'?`<p class="subtext">${SKIFF.minCrew} crew minimum · ${SKIFF.cargoCapacity} base hold · ${Math.round(SKIFF.contractScale*100)}% base contract rate. Check actual job pay before assigning a regular watch.</p>
+        ${skiffBook?`<p>Skiff receipts ${money(skiffBook.income)} · costs ${money(skiffBook.costs)} · <strong class="${skiffBook.income<skiffBook.costs?'warning':'good'}">${signed(skiffBook.income-skiffBook.costs)} lifetime operating net</strong></p>`:''}
+        ${skiffRecent?`<p>Last ${skiffRecent.days} days · ${signed(skiffRecent.net)}. ${skiffRecent.net<0?'Review assignments or bring her alongside. Berthing returns her crew to flagship payroll.':''} Formation payments are separate.</p>`:''}`:''}
         ${bay.state === 'empty' ? '' : `<button type="button" class="btn-secondary" data-action="fleet-command" data-arg="${bay.state === 'berthed' ? 'unberth-skiff' : 'berth-skiff'}"
           ${bay.blocker || s.isOver ? 'disabled' : ''}>${bay.state === 'berthed' ? 'Unberth skiff' : 'Recover skiff into hangar'}</button>
           ${bay.blocker ? `<p class="subtext">${esc(bay.blocker)}</p>` : bay.state === 'berthed'
@@ -4623,6 +4652,11 @@ export default class UIController {
         ${this.statLine(stats, cls.design)}
         <p class="${watch.cashLeft<0 || watch.missing ? 'warning' : 'subtext'}">Fleet purchase · ${money(watch.pay)}/day estimated payroll · ${watch.missing ? watch.missing+' named berths still vacant' : 'local roster available'}<br>
         ${money(watch.cashLeft)} left after cash purchase, known bills, signing and ${watch.days} days at berth. Vacancies use estimated pay. Excludes charter, repairs and voyages.</p>
+        <details><summary>8 weeks without work · ${watch.stress.warning??(watch.stress.cash<0?'Cash shortfall':'Cash purchase covered')}</summary>
+        <p>After reserves · cash purchase <b>${money(watch.stress.cash)}</b> · financed <b>${money(watch.stress.financed)}</b> if approved.</p>
+        <p>Existing bills ${money(watch.stress.existing)} including current loan payments. Financing replaces those payments. Allow ${money(watch.stress.signing)} for signing, ${money(watch.stress.charter)} for the charter and ${money(watch.stress.claims)} back pay.</p>
+        <p>Set aside ${money(watch.stress.contingency)} for wear and ${money(watch.stress.service)} for first service after two years. Aim for ${money(watch.stress.daily)}/day to cover this ship’s payroll, berth and service before fuel, repairs and debt.</p>
+        <small>${watch.stress.short} ships short of crew · ${watch.stress.losing} lost money in both 30-day periods.</small></details>
         ${clearance ? `<p class="warning">${esc(clearance)}</p>` : this.dealHtml(q, { action: 'buy-ship', arg: l.id }) +
           this.fleetDealHtml(s.quoteFleetShip({ price: l.price }), { action: 'fleet-buy', arg: l.id })}
       </li>`;

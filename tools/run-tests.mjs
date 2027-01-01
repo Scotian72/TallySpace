@@ -24949,6 +24949,175 @@ test('XL8 payroll watch forecasts dock notices and a full payment clears them',a
   assert.equal(s.getWageArrears().total,0);
 });
 
+test('ZX1 a quiet berth projection prices vacancies, wear, a service and both ways to pay',async()=>{
+  const {usedWatch}=await import('../src/engine/YardComparison.js');
+  const {cashProjection}=await import('../src/engine/CashPlan.js');
+  const g=newTestGame(),o=g.getShipMarket()[0],seed=g.rng.state;
+  const a=usedWatch(g,{...o,condition:100}),b=usedWatch(g,o);
+  assert.equal(a.stress.existing,cashProjection(g,56).total);
+  assert.ok(b.stress.service>0 && b.stress.daily>b.pay);
+  assert.equal(a.stress.cash-b.stress.cash,b.stress.contingency);
+  assert.ok(b.stress.financed>b.stress.cash);
+  assert.equal(seed,g.rng.state);
+  assert.ok(usedWatch(g,{...o,classId:'mothlight'}).stress.warning);
+});
+
+test('ZX2 freight consolidators require experience, a fleet, standing and an actual stock deficit for the top price',async()=>{
+  const {contractWorld}=await import('../src/engine/Reach.js');
+  const g=newHangarGame();
+  g.setupChoices.tiered=true;
+  g.reputation=85;
+  g.day=366;
+  const loc='arclight-yard',dest='new-canaan';
+  const rate=()=>contractWorld(g).freightRate(loc,dest,'medical supplies');
+  assert.equal(rate(),0);
+  g.fleet.push({ship:{},crew:[]});
+  g.reach.stations[loc].standing=40;
+  const inventory=g.market.stations[dest].medicine;
+  inventory.stock=100000;
+  assert.equal(rate(),30);
+  inventory.stock=0;
+  assert.equal(rate(),48);
+  g.reach.stations[loc].standing=39;
+  assert.equal(rate(),0);
+  g.reach.stations[loc].standing=60;
+  g.day=365;
+  assert.equal(rate(),0);
+});
+
+test('ZX3 personal gear fits a specific role and a month of stores only goes down on duty',async()=>{
+  const {personalQuote,provision}=await import('../src/engine/Provisioning.js');
+  const g=newTestGame(),c=g.company.crew[0],cash=g.company.cash;
+  const q=personalQuote(g,c);
+  assert.equal(q.discount,30);
+  const score=c.getEffectivenessMultiplier('command'),nav=c.getEffectivenessMultiplier('navigation');
+  assert.ok(provision(g,0,'kit').ok);
+  assert.ok(!provision(g,0,'kit').ok);
+  assert.equal(c.getEffectivenessMultiplier('command'),score+.06);
+  assert.equal(c.getEffectivenessMultiplier('navigation'),nav);
+  assert.ok(provision(g,0,'food').ok);
+  assert.equal(g.company.cash,cash-q.kit-q.food);
+  const copy=roundTrip(g).company.crew[0];
+  assert.equal(copy.outfit,'human');
+  copy.updateDaily(g.rng,{isOperating:false});
+  assert.equal(copy.specialStores,30);
+  copy.updateDaily(g.rng);
+  assert.equal(copy.specialStores,29);
+  assert.ok(!provision(g,-1,'food').ok);
+});
+
+test('ZX4 a reciprocal port sells kits below import price and distant buyers must earn standing',async()=>{
+  const {personalQuote,provision}=await import('../src/engine/Provisioning.js');
+  const g=newTestGame(),c=g.company.crew[0];
+  c.species='avian';
+  assert.equal(personalQuote(g,c).discount,15);
+  c.species='insectoid';
+  assert.ok(!provision(g,0,'kit').ok);
+  g.reach.stations[g.ship.location].standing=60;
+  assert.ok(provision(g,0,'kit').ok);
+  assert.equal(c.outfit,'insectoid');
+});
+
+test('ZX5 Whalom governor research follows the rescued registry, costs money and cannot finish early',async()=>{
+  const D=await import('../src/engine/Derelict.js');
+  const g=newHangarGame();
+  g.ship.location='arclight-yard';
+  const before=g.getDailyFuelBurn(),cash=g.company.cash;
+  assert.ok(!D.studyCore(g).ok);
+  g.derelict.systems.computer={work:1000,parts:true};
+  g.ship.quirks=g.ship.quirks.filter(x=>x!=='Main computer down');
+  assert.ok(D.studyCore(g).ok,D.coreView(g).blocker);
+  assert.equal(g.company.cash,cash-9600);
+  assert.ok(!D.studyCore(g).ok);
+  const s=roundTrip(g);
+  assert.equal(s.getDailyFuelBurn(),before);
+  s.day+=28;
+  assert.equal(s.getDailyFuelBurn(),before-1);
+  const speed=s.getSpeed();
+  s.company.crew[0].attributes.engineering=70;
+  assert.ok(D.studyCore(s).ok);
+  s.day+=180;
+  assert.ok(s.getSpeed()>speed);
+  assert.ok(!D.studyCore(s).ok);
+  s.outposts.projects.test={online:true,station:{opened:1}};
+  assert.ok(D.studyCore(s).ok);
+  s.day+=365;
+  assert.equal(D.whalomLevel(s),3);
+  assert.equal(s.getDailyFuelBurn(),Math.max(1,before-2));
+  s.ship.registry='replacement';
+  assert.equal(s.getDailyFuelBurn(),before);
+  assert.equal(D.coreView(s),null);
+});
+
+test('ZX6 each workshop line sells to its industry from real surplus with no duplicate charges',async()=>{
+  const {lines}=await import('../src/data/fabrication.js');
+  const {machineOrders}=await import('../src/engine/PowerIndustry.js');
+  const {loadCommerce}=await import('../src/engine/FrontierCommerce.js');
+  const {COMPANY_BY_ID}=await import('../src/data/companies.js');
+  for(const [key,line] of Object.entries(lines)){
+    const {game:g,to}=freightTestColonies('veil-ridge'),p=g.outposts.projects[to];
+    g.day+=7-g.day%7;
+    Object.assign(p.station,{visitors:true,workshop:true,running:true,staff:48,integrity:100,made:30,parts:15});
+    Object.assign(p.colony,{population:16,approval:80,shortages:[],health:100,habitat:100});
+    p.commerce=loadCommerce(p,{enabled:true,stock:{food:0,water:0}});
+    assert.ok(g.outpostAction('select',to).ok);
+    assert.ok(!g.outpostAction('station-product-invalid').ok);
+    assert.ok(g.outpostAction('station-product-'+key).ok);
+    for(const a of Object.values(g.firmBooks))if(a.cash!==null)Object.assign(a,{cash:96000,units:4,wear:0});
+    p.stores[line.input]=12;
+    machineOrders(g);
+    assert.equal(p.station.machining.lots,0);
+    const start=g.company.cash;
+    p.stores[line.input]=30;
+    for(let week=0;week<20&&!p.station.machining.lots;week++){
+      g.day+=7;
+      machineOrders(g);
+    }
+    const book=p.station.machining;
+    assert.ok(book.lots>0,key);
+    assert.equal(p.stores[line.input],30-book.lots);
+    assert.equal(p.station.parts,15-book.lots);
+    const buyer=line.buyers.find(id=>COMPANY_BY_ID[id].name===book.customer);
+    assert.ok(buyer);
+    assert.equal(g.firmBooks[buyer].cash,96000-book.gross);
+    machineOrders(g);
+    assert.equal(g.company.cash,start+book.gross-book.wages);
+    assert.equal(roundTrip(g).outposts.projects[to].station.product,key);
+    assert.ok(g.outpostAction('station-product-default').ok);
+    assert.ok(!p.station.product);
+  }
+});
+
+test('ZX7 HQ distinguishes auxiliary cash losses from income earned by the flagship',async()=>{
+  const {investment}=await import('../src/engine/CapitalPlan.js');
+  const {recordOperations}=await import('../src/engine/OperatingAccounts.js');
+  const g=newFleetCommandGame({shipCount:3});
+  const [a,b]=g.fleet;
+  g.day=61;
+  for(let day=2;day<=61;day++)recordOperations(a.ship,day,{costs:10});
+  recordOperations(g.ship,61,{income:100000});
+  a.totals={income:0,costs:600};
+  b.totals={income:150,costs:50};
+  const {fleet}=investment(g,null);
+  assert.equal(fleet.earning,1);
+  assert.equal(fleet.net,-500);
+  assert.deepEqual(fleet.review,[{name:a.ship.name,net:-600,recent:-600}]);
+});
+
+test('ZX8 the posted rate changes only on eligible new jobs',async()=>{
+  const {contractWorld}=await import('../src/engine/Reach.js');
+  const post=(kind,rate)=>{
+    const g=newTestGame(),world=contractWorld(g);
+    world.freightRate=()=>rate;
+    return g.contractBoard.generateContract(g.day,g.currentSystem,g.reputation,world,
+      {kind,to:world.destinations(g.currentSystem)[0]});
+  };
+  const a=post('Freight',0),b=post('Freight',30);
+  assert.equal(b.payout,Math.round(a.payout*1.3));
+  assert.ok(b.notes.some(n=>n.includes('+30%')));
+  assert.equal(post('Escort',30).payout,post('Escort',0).payout);
+});
+
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });
 
 test('PH1 the lender needs a registered sighting, collectible collateral, and a finite budget', () => {

@@ -4,7 +4,9 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.8.5)
+## 1. Where things stand (v3.8.6)
+
+[Expansion and freight](EXPANSION-v3.8.6.md) introduces purchase stress tests, consolidation premiums and paid industrial orders. [The career audit](BALANCE-v3.8.6.md) tracks the effects on survival and fleet growth.
 
 [Settlement construction](SETTLEMENT-v3.8.2.md) now depends on fleet earnings, real deliveries, orbital staffing and a multi-year contract. In the [three balance passes](BALANCE-v3.8.3.md), every completed colony came after the tenth ship. [The next 50-year panel](BALANCE-v3.8.4.md) tests industrial customers, rival pressure, specialist earnings, hull wear and staffing. [Capital review](CAPITAL-v3.8.4.md) compares acquisitions and capacity. [Cluster records](CLUSTER-v3.8.5.md) cover regional recruitment, two-way supplies and dry assembly contracts. The [latest panel](BALANCE-v3.8.5.md) compares staffing, recovery work and colony finances. Next, compare guard utilization, station-only businesses and multiple projects on new seeds. Track cumulative payback alongside annual subsidy.
 

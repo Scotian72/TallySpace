@@ -1759,6 +1759,9 @@ function workBrokers(s,entry,view,relief=null) {
   if (s.setupChoices?.tiered && orders.focus === 'any' && ship.design && !relief) {
     const design = ship.design;
     if (design.hardpoints !== 'none' && ['cruiser', 'line'].includes(design.frame)) focus.push('Escort');
+    else if (orders.search==='civilian' && s.day>365 && ship.cargoCapacity>=60 &&
+        canFlyContract(ship,'Freight') && !['lab','probes'].includes(design.mission) &&
+        world.freightRate(here.id,destinations[0],'machine parts')) focus.push('Freight');
     else if (entry.idleDays > 0) {
       if (['lab', 'probes'].includes(design.mission)) focus.push('Survey');
       else if (ship.cargoCapacity >= 180) focus.push('Freight');

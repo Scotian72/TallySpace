@@ -1,3 +1,4 @@
+import {homeKit} from '../data/provisions.js';
 import { equipmentOf, personalBonus } from '../data/fieldEquipment.js';
 import { newCareer } from '../data/crewCareer.js';
 import { portraitIdentity } from './Appearance.js';
@@ -87,7 +88,9 @@ export default class CrewMember {
     const baselineRecovery = Math.round(rng.int(2, 5) * (1 + (this.speciesModifiers.fatigueRecovery ?? 0)));
     const exhaustionRecovery = this.fatigue >= 85 ? rng.int(2, 4) : 0;
     const shutdownRecovery = isOperating ? 0 : rng.int(3, 6);
-    const fatigueDelta = fatigueGain - baselineRecovery - exhaustionRecovery - shutdownRecovery;
+    const supplement=isOperating && this.specialStores>0 ? 1 : 0;
+    if(supplement)this.specialStores--;
+    const fatigueDelta = fatigueGain - baselineRecovery - exhaustionRecovery - shutdownRecovery - supplement;
 
     this.fatigue = Math.max(0, Math.min(100, this.fatigue + fatigueDelta));
 
@@ -200,6 +203,7 @@ export default class CrewMember {
     // Ease into a 40% loss across the last thirty points. Veterans retain their relative advantage.
     const strain = clamp((this.fatigue - 70) / 30, 0, 1);
     let modifier = 1 + (Math.min(this.level, MAX_LEVEL) - 1) * LEVEL_EFFECT;
+    if (this.outfit && homeKit(this)?.role===role) modifier+=0.06;
     if (role === 'navigation') modifier += this.speciesModifiers.navigationBonus ?? 0;
     if (role === 'engineering') modifier += this.speciesModifiers.damageControl ?? 0;
     if (this.speciesModifiers.performanceConsistency) {

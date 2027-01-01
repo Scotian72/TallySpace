@@ -80,6 +80,23 @@ function entryCrew(s,row){
   return row.entry?s.fleetView(row.entry).activeCrew():[];
 }
 
+import {personalQuote} from '../engine/Provisioning.js';
+
+function supplies(s,c,esc){
+  const q=personalQuote(s,c);
+  if(!q)return '';
+  const {spec,stock,kit,food,discount,kitBlocker,foodBlocker}=q;
+  const i=s.company.crew.indexOf(c);
+  return `<details><summary>Personal supplies · ${stock} duty days${c.outfit?' · '+spec.kit:''}</summary>
+    <p>${spec.food} reduces fatigue by 1 per duty day alongside normal ship stores. ${spec.kit} adds 6 percentage points to ${spec.role} effectiveness before strain.</p>
+    ${i<0?'Transfer to the flagship to restock.':`<small>${spec.council} · ${discount?discount+'% port discount':'import prices'}</small>
+    <div class="controls">
+      <button type="button" data-action="personal-food" data-arg="${i}" ${foodBlocker?'disabled':''}>30 days · ${money(food)}</button>
+      <button type="button" data-action="personal-kit" data-arg="${i}" ${kitBlocker?'disabled':''}>Fit ${spec.kit} · ${money(kit)}</button>
+    </div><small>${[...new Set([foodBlocker,kitBlocker])].filter(Boolean).map(esc).join(' ')}</small>`}
+    </details>`;
+}
+
 export function dossier(s,row,tab,esc,body){
   const {person:c,ship,role,wage,id}=row;
   const top=strengths(c)[0];
@@ -106,6 +123,7 @@ export function dossier(s,row,tab,esc,body){
       <div class="tags">${c.traits.map(x=>`<span class="tag">${esc(x)}</span>`).join('')}</div>
       ${c.personalHistory?`<p class="file-note">${esc(c.personalHistory)}</p>`:''}
       ${c.profession.field?`<p>Field experience · ${esc(c.profession.field)}</p>`:''}
+      ${supplies(s,c,esc)}
       <h4>Strongest posts</h4>
       <div class="file-fits">${fit.map(({post,rating})=>meter(POSTS[post].name,rating,'var(--dept)')).join('')}</div>
       <p>★ ${SUBJECTS[c.profession.talent]} talent · Intellect ${c.profession.intellect}</p>

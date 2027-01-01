@@ -87,7 +87,31 @@ export function populationLink(region){
   return id?profileLink('species',id,peoples[id].name+' · local recruitment'):'';
 }
 
+import {provisions} from '../data/provisions.js';
+const serviceNotes={
+  human:'No species modifiers. Skills, training and equipment decide the job.',
+  reptilian:'Steady morale. +4 to +10 points of effectiveness as strain rises, before fatigue penalties.',
+  insectoid:'+20% daily recovery. +7 points off specialty. Morale falls below 70% hull integrity.',
+  avian:'+20 points in navigation. Fatigue accumulates 20% faster and hits morale harder.',
+  rock:'+25 points in engineering. 25% slower fatigue gain and lower injury risk.',
+  robot:'Android specialists gain 15% less fatigue. Task robots use model ratings.'
+};
+let comparison;
+function fieldGuide(){
+  if(!comparison)comparison=`<div class="watch-guide">
+    <div class="watch-title">TALLYSPACE <span> / </span> CREW FIELD GUIDE</div>
+    ${Object.entries(serviceNotes).map(([key,note])=>{
+      const p=peoples[key];
+      const draw=(name,rolePreference)=>avatar({name,species:key,rolePreference,morale:80,identity:key==='robot'?'Android':undefined},96);
+      return `<div class="watch-species">
+        <div>${draw(p.example,'command')}${draw(key==='robot'?'Sable Renn':key==='human'?'Theo Park':p.first[5]+' '+p.last[2],'engineering')}</div>
+        <div><strong>${key==='robot'?'Androids':p.name}</strong><small>${p.form}</small><p>${note}</p></div></div>`;
+    }).join('')}</div>`;
+  return comparison;
+}
+
 function peopleProfile(s,p){
+  const spec=provisions[p.id];
   const living=p.regions.length>0;
   const places=p.regions.filter(id=>chartKnown(s,id));
   const portrait=p.id==='whalom'?icon('star'):avatar({name:p.example,species:p.id,
@@ -96,6 +120,9 @@ function peopleProfile(s,p){
     <div class="people-id">${portrait}<div><small>${p.form}</small><h3>${p.name}</h3>
     <span>${p.id==='whalom'?'Archive':p.id==='robot'?'Contact':'Example name'} · ${p.example}</span></div></div>
     <p>${p.history}</p>
+    ${spec?`<h4>${spec.council}</h4>
+      <p>${spec.food} · ${spec.kit} (+6 points in ${spec.role}). Buy personal supplies in a flagship crew profile.</p>
+      ${living?`<p>Local outfitters give their own crews 30% off and ${peoples[spec.ally].name} crews 15% under a supply agreement. Other imports require 60 standing for equipment.</p>`:''}`:''}
     <h4>${p.id==='whalom'?'Status':'Aboard ship'}</h4><p>${p.work}</p>
     ${living?`<h4>Recruitment · ${places.length} of ${p.regions.length} regions charted</h4>
       <p class="subtext">Local applicants are more common here. Port authorities and employers vary.</p>
@@ -186,6 +213,7 @@ export function profilesPanel(s, selection) {
   return `<section class="panel intel-profiles" id="intel-profiles" aria-labelledby="intel-heading" tabindex="-1">
     <div class="panel-head"><h2 id="intel-heading">Intelligence profiles</h2><label>Profile <select data-action="intel-profile-select">${options}</select></label></div>
     <nav class="controls people-index" aria-label="Species records">${Object.entries(peoples).map(([key,p])=>profileLink('species',key,p.name)).join('')}</nav>
+    <details><summary>Compare crew portraits and abilities</summary>${fieldGuide()}</details>
     ${type==='species'?peopleProfile(s,selected):type === 'company' ? companyProfile(s, COMPANY_BY_ID[selected.id], factions)
       : type === 'faction' ? factionProfile(s, selected, companies) : regionProfile(s, selected, companies, factions)}
   </section>`;

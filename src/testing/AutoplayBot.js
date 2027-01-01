@@ -754,6 +754,7 @@ export default class AutoplayBot {
   }
 
   manageHangar() {
+    if(this.reserveSkiff)return false;
     const s = this.session;
     const bay = s.getHangarView();
     if (!bay || this.report.hangarCycles || s.ship.location === DERELICT_RULES.station || bay.blocker) return false;
@@ -1417,7 +1418,7 @@ export default class AutoplayBot {
     if (!operatingEligible(s) || s.ship.travelPlan) return;
     const skiff = s.getHangarView();
     const qualified = s.getServiceView().trial.packetQualified;
-    if (!s.fleet.length && qualified && skiff?.state === 'berthed' && !skiff.blocker && s.activeCrew().length > s.ship.minCrew
+    if (!this.reserveSkiff && !s.fleet.length && qualified && skiff?.state === 'berthed' && !skiff.blocker && s.activeCrew().length > s.ship.minCrew
       && s.company.cash >= this.reserve() + 3000) this.act('UNBERTH_ROUTE_SKIFF', s.fleetCommandAction('unberth-skiff'));
     if (!s.fleet.length && !s.serviceBook.firstProvenDay && s.currentSystem.yard && s.region === 'reach'
       && qualified && s.reputation >= SERVICE_ROUTE.minimumReputation) {
@@ -1426,6 +1427,7 @@ export default class AutoplayBot {
         const quote = s.quoteFleetShip({ price: listing.price });
         const reserve = this.reserve() + 4000 + 2 * Math.max(0, quote.weeklyPayment - quote.currentWeekly);
         if (!quote.financeBlocker && s.company.cash >= quote.downPayment + reserve
+          && (!this.purchaseCheck||this.purchaseCheck(listing,true))
           && this.act('FLEET_ROUTE_BUY', s.buyUsedForFleet(listing.id, true)).ok) {
           this.report.fleetBought += 1;
         }
@@ -1433,6 +1435,7 @@ export default class AutoplayBot {
     } else if (s.serviceBook.firstProvenDay && s.currentSystem.yard && !s.shipOrder && s.loan.balance <= 0 && s.fleet.length < 2) {
       const listing = s.getShipMarket().slice().sort((a, b) => b.condition - a.condition)[0];
       if (listing && s.company.cash >= listing.price + this.reserve() + 60000
+        && (!this.purchaseCheck||this.purchaseCheck(listing))
         && this.act('FLEET_BUY', s.buyUsedForFleet(listing.id, false)).ok) this.report.fleetBought = (this.report.fleetBought ?? 0) + 1;
     }
     for (const entry of s.getRouteSetup()) {

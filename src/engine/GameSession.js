@@ -1,3 +1,4 @@
+import {restoreOutfit} from './Provisioning.js';
 import { validColours } from '../data/shipColours.js';
 import { readWatch, changeWatch } from './WatchPolicy.js';
 import { smallCraftOf } from '../data/smallCraft.js';
@@ -451,6 +452,7 @@ export default class GameSession {
     const toCrew = (r) => {
       const c = Object.assign(new CrewMember({ name: r.name, attributes: {} }), deepCopy(r));
       c.appearance = portraitIdentity({ name: c.name, species: c.species, appearance: r.appearance });
+      restoreOutfit(c);
       c.profession = profession(c,r.profession);
       Academy.restore(c,s.day);
       restoreLife(c,s.day);
@@ -912,7 +914,7 @@ export default class GameSession {
 
   getFuelCapacity() { return this.ship.fuelCapacity + this.mod('fuelCap'); }
   getCargoCapacity() { return (this.ship.cargoCapacity ?? 100) + this.mod('cargo'); }
-  getSpeed() { return this.ship.getOperationModeModifiers().speedMultiplier * this.mod('speedMult') * drivePowerFactor(this.ship); }
+  getSpeed() { return this.ship.getOperationModeModifiers().speedMultiplier * this.mod('speedMult') * drivePowerFactor(this.ship) * (Derelict.whalomLevel(this)>=2?1.08:1); }
   getShipPower() { return shipPower(this.ship); }
 
   // Departure burn: better navigators save fuel, damaged engines waste it.
@@ -926,7 +928,8 @@ export default class GameSession {
   // Cruise burn per day in transit, set by hull, operation mode and modifiers.
   getDailyFuelBurn() {
     const base = this.ship.dailyFuelConsumption ?? 4;
-    return Math.max(1, Math.round(base * this.ship.getOperationModeModifiers().fuelMultiplier * this.mod('fuelUseMult')));
+    const core=Derelict.whalomLevel(this);
+    return Math.max(1, Math.round(base * this.ship.getOperationModeModifiers().fuelMultiplier * this.mod('fuelUseMult'))-(core>=3?2:core?1:0));
   }
 
   getVoyageDays(baseDays) { return Math.max(1, Math.ceil(baseDays / this.getSpeed())); }

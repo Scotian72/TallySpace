@@ -1,3 +1,5 @@
+import {provision} from './engine/Provisioning.js';
+import {studyCore} from './engine/Derelict.js';
 import { deadlineAlert } from './engine/Solvency.js';
 // Browser entry point: wires the page to a GameSession. All game rules live in
 // src/engine; this file only handles screens, saving, and input.
@@ -284,6 +286,9 @@ const handlers = {
   'derelict-release': (i) => commit(session.releaseFromParty(Number(i))),
   'derelict-sell': (k) => commit(session.sellDerelictSalvage(k)),
   'derelict-rescue': () => commit(session.rescueDerelict()),
+  'study-core': () => commit(studyCore(session)),
+  'personal-kit': i=>commit(provision(session,Number(i),'kit')),
+  'personal-food': i=>commit(provision(session,Number(i),'food')),
   'derelict-computer': () => commit(session.restoreDerelictComputer()),
   'derelict-strip': () => {
     if (window.confirm('Give up on her? You strip what\'s worth taking and sell it. There\'s no going back.')) commit(session.stripDerelict());
