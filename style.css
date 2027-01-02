@@ -3100,3 +3100,12 @@ button.ops-row:hover {border-color:var(--accent)}
 .chart-imports,.supply-trace{margin:9px 0}
 .supply-trace{padding:10px;background:#11293b;color:#f8efd8;line-height:1.6}
 .supply-trace b{color:#ffce72;margin-right:8px}
+
+.atlas .ship-id{margin:0;flex:0 1 172px;text-align:center}
+.atlas .ship-id span{display:block;background:url("assets/Operators310.png") 0 0/300% 200%;aspect-ratio:1;image-rendering:pixelated}
+.atlas .ship-id figcaption{color:#a5dede;font:700 13px/1.35 Consolas,monospace;padding:5px 0}
+.atlas .atlas-company>div{flex:1 1 275px;min-width:0}
+@media(max-width:640px){.atlas .ship-id{flex-basis:124px;margin:auto}.atlas .atlas-company{padding:10px;gap:10px}}
+
+.arrival-note{background:#10283b;padding:6px 15px;margin:10px 0}
+.arrival-note .seal{width:32px}

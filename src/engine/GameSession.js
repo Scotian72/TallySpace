@@ -1219,6 +1219,7 @@ export default class GameSession {
   // Trade goods (engine/Trade.js).
   processingAction(action,kind,arg) { return Processing.processingAction(this,action,kind,arg); }
   accordDuty(...args){return AccordDuty.action(this,...args);}
+  surveyCharter(owner,key){return this.guard() ?? Council.charter(this,owner,key);}
   inspectEvacuation(key){return this.guard() ?? Council.recoverWreck(this,key);}
   sponsorPatrol(id){return this.guard() ?? Council.patrol(this,id);}
   supplyTreaty(id){return this.guard() ?? Council.supply(this,id);}

@@ -71,3 +71,9 @@ export function orbital(g){
  const i=['human','reptilian','insectoid','avian','rock','proti','tendu','mubb'].indexOf(g.species);
  return '<span class="pier-art" role="img" aria-label="'+g.name+' station design" style="background-position:'+((i%4)*100/3)+'% '+(i<4?0:100)+'%"></span>';
 }
+
+const types=['Container freighter','Auger miner','Survey cutter','Rail escort','Salvage tug','Raider'];
+export function recognition(m){
+ const i=Math.floor(m.index/5),type=types[i];
+ return '<figure class="ship-id"><span role="img" aria-label="'+type+'" style="background-position:'+(i%3*50)+'% '+(i<3?0:100)+'%"></span><figcaption>'+type+' · role guide</figcaption></figure>';
+}

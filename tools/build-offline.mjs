@@ -26,7 +26,7 @@ const css = '<link rel="stylesheet" href="./style.css" />';
 const entry = '<script type="module" src="./src/main.js"></script>';
 const template = read('index.html');
 if (!template.includes(css) || !template.includes(entry)) throw Error('Check HTML entry points');
-const sheet=read('style.css').replace(/assets\/(ClusterPortraits|PimiWorkshop|Council310|Ports310|Unregistered310)\.png/g,
+const sheet=read('style.css').replace(/assets\/(ClusterPortraits|PimiWorkshop|Council310|Ports310|Operators310|Unregistered310)\.png/g,
   file=>'data:image/png;base64,'+fs.readFileSync(file).toString('base64'));
 const html = template.replace(css,() => '<style>\n'+sheet+'\n</style>')
   .replace(entry,() => '<script>\n{\nconst imports = '+JSON.stringify(imports).replaceAll('<','\\u003c')+';\n'+

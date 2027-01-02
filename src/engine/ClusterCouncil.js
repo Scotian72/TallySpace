@@ -6,6 +6,8 @@ import {COMPANY_BY_ID} from '../data/companies.js';
 import {GOODS} from '../data/trade.js';
 import {GATES} from '../data/regions.js';
 import {systemById,systems,laneDays} from '../data/systems.js';
+import * as Commissions from './SurveyCommissions.js';
+import * as Operators from './PublicOperators.js';
 import {businessCycle} from './BusinessCycle.js';
 import {companyAccounts,publicAward} from './CompanyEconomy.js';
 import {recoverCargo,holdFree,settleCargoSale} from './Trade.js';
@@ -44,6 +46,12 @@ export const firms=majors.map(m=>{
   const c=COMPANY_BY_ID[m.id],alt=newcomers[m.id];
   return {...m,name:c?.name??alt[0],home:c?.home,state:c?jurisdiction(c.home):alt[1]};
 });
+const firmId=(id,sector)=>firms.some(m=>m.id===id&&m.sector===sector)?id:null;
+function manifest(f){
+ return {carrier:firmId(f.carrier,'Freight'),guard:firmId(f.guard,'Protection'),
+   raider:firmId(f.raider,'Piracy'),lost:qty(f.lost,12-f.units),
+   bill:qty(f.bill,50000),units:f.units,arrive:f.arrive,from:f.from,to:f.to,deal:f.deal};
+}
 export const cycles=day=>Math.floor((day-1)/period);
 export function restore(s,raw){
   const at=s.day,limit=at+365;
@@ -58,20 +66,27 @@ export function restore(s,raw){
   const deals=map(agreements,t=>{
     const v=raw?.deals?.[t.id]??{};
     const until=qty(v.until,limit);
-    return {until,cover:qty(v.cover,Math.min(until,at+guardPlan.days)),escorted:qty(v.escorted,1e9),hold:qty(v.hold,at+56),trust:qty(v.trust,100,60),
+    return {until,patrol:firmId(v.patrol,'Protection'),cover:qty(v.cover,Math.min(until,at+guardPlan.days)),escorted:qty(v.escorted,1e9),hold:qty(v.hold,at+56),trust:qty(v.trust,100,60),
       moved:qty(v.moved,1e9),raided:qty(v.raided,1e9),missed:qty(v.missed,1e9),
       progress:qty(v.progress,7),runs:qty(v.runs,1e9),issued:qty(v.issued,at),renewals:qty(v.renewals,1e9)};
   });
   const work=map(majors,m=>{
     const w=raw?.work?.[m.id]??{};
-    return {runs:qty(w.runs,1e9),paid:qty(w.paid,1e10),last:qty(w.last,at),cost:qty(w.cost,1e10)};
+    return {...(newcomers[m.id]?{operator:Operators.loadOperator(m,w.operator,s.day)}:{}),
+      runs:qty(w.runs,1e9),paid:qty(w.paid,1e10),last:qty(w.last,at),cost:qty(w.cost,1e10)};
   });
   const flights=[];
   for(const f of Array.isArray(raw?.flights)?raw.flights.slice(0,15):[]){
     const t=byTreaty[f?.deal],g=states[f?.to];
     if(!t?.id||!g?.id||!sourcesFor[g.id].some(r=>r.from===f.from&&r.legs.at(-1)===t&&f.arrive<=at+r.days)||offices[g.id].store+f.units>60||
       !qty(f.units,12)||!qty(f.arrive,at+40)||f.arrive<=at||flights.some(r=>r.to===f.to))continue;
-    flights.push({from:f.from,deal:t.id,to:g.id,units:f.units,arrive:f.arrive});
+    flights.push(manifest(f));
+  }
+  const arrivals={};
+  for(const g of governments){
+    const f=raw?.arrivals?.[g.id];
+    if(f?.to===g.id&&qty(f.units,12)&&qty(f.arrive,at)&&sourcesFor[g.id].some(r=>r.from===f.from&&r.legs.at(-1)?.id===f.deal))
+      arrivals[g.id]=manifest(f);
   }
   const rights={},wrecks={};
   for(const key of Object.keys(s.bodySurveys??{})){
@@ -83,7 +98,7 @@ export function restore(s,raw){
     if(r&&Object.hasOwn(states,r.buyer)&&qty(r.day,at)&&['open','sealed'].includes(r.mode))
       rights[key]={buyer:r.buyer,day:r.day,mode:r.mode,value:qty(r.value,30000)};
   }
-  return {lastRound:qty(raw?.lastRound,at),offices,deals,work,flights,rights,wrecks,relief:qty(raw?.relief,1e10),research:qty(raw?.research,1e10)};
+  return {arrivals,commissions:Commissions.restore(s,raw?.commissions,rights),lastRound:qty(raw?.lastRound,at),offices,deals,work,flights,rights,wrecks,relief:qty(raw?.relief,1e10),research:qty(raw?.research,1e10)};
 }
 export const reserves=(s,id)=>s.atlas.offices[id].store+s.atlas.flights.filter(f=>f.to===id).reduce((n,f)=>n+f.units,0);
 function debit(a,n){
@@ -95,8 +110,8 @@ function credit(a,n){
   const deposited=Math.min(500000-a.cash,n);
   a.cash+=deposited;a.income+=deposited;
 }
-function usable(s,m){
-  if(!m.home)return true;
+function usable(s,m,cost){
+  if(!m.home)return Operators.checkCapacity(s.atlas.work[m.id].operator,s.day,cost);
   const r=companyAccounts(s,m.id);
   return r?.units>0&&!r.suspended&&r.cash>0;
 }
@@ -105,10 +120,12 @@ function usable(s,m){
 function tender(s,sector,origin,base,seed){
   let best=null;
   for(const m of firms){
-    if(m.sector!==sector||!usable(s,m)||s.atlas.work[m.id].last===s.day)continue;
+    if(m.sector!==sector)continue;
+    const w=s.atlas.work[m.id],cost=Math.round(base*(m.state===origin ? .68 : .86));
+    const available=w.operator?Operators.checkCapacity(w.operator,s.day,cost):usable(s,m)&&w.last!==s.day;
+    if(!available)continue;
     // Capacity already committed to private freight cannot bid for this round.
     if(sector==='Freight'&&hashString(m.id+'|capacity|'+s.market.rng.seed+'|'+s.day)%100<10+5*m.rank)continue;
-    const cost=Math.round(base*(m.state===origin?.68:.86));
     const price=cost+Math.round(base*(12+hashString(seed+'|'+m.id)%39)/100);
     if(!best||price<best.price)best={m,cost,price};
   }
@@ -117,7 +134,8 @@ function tender(s,sector,origin,base,seed){
 function settle(s,bid){
   if(!bid)return;
   const {m,price,cost}=bid,w=s.atlas.work[m.id];
-  if(m.home)publicAward(s,m.id,price,cost);
+  if(w.operator)Operators.post(w.operator,s.day,price,cost);
+  else publicAward(s,m.id,price,cost);
   w.runs++;w.paid+=price;w.cost+=cost;w.last=s.day;
 }
 function processOffice(s,g,turn,cut){
@@ -161,7 +179,7 @@ function order(s,g,turn){
     const quote=tender(s,'Freight',other,320,seed);
     // The packet service sets a real bid ceiling even when firms are busy.
     const hire=quote?.price<=385?quote:null;
-    const protectedRoute=path.legs.some(edge=>book.deals[edge.id].cover>s.day);
+    const protectedRoute=path.legs.find(edge=>book.deals[edge.id].cover>s.day);
     const escort=!protectedRoute&&a.cash>=6000&&seed%3===0?tender(s,'Protection',g.id,280,seed):null;
     const paid=path.days*30+price+(hire?.price??385)+(escort?.price??0);
     if(!units||!debit(a,paid)){
@@ -176,12 +194,15 @@ function order(s,g,turn){
     const pirate=attack?tender(s,'Piracy',other,95,seed):null;
     const lost=pirate?Math.ceil(units/2):0;
     if(lost){
-      pirate.price=lost*GOODS[g.need].base;settle(s,pirate);
+      // The fence takes half. Only the realised proceeds reach the gang.
+      pirate.price=Math.floor(lost*GOODS[g.need].base/2);settle(s,pirate);
       d.raided+=lost;a.loss+=lost;d.trust=Math.max(0,d.trust-6);
       if(d.trust<35){d.hold=s.day+56;d.trust=45;}
     }else d.trust=Math.min(100,d.trust+3);
     const arrived=units-lost;
-    if(arrived)book.flights.push({from:other,deal:t.id,to:g.id,units:arrived,arrive:s.day+path.days});
+    if(arrived)book.flights.push(manifest({from:other,deal:t.id,to:g.id,units:arrived,arrive:s.day+path.days,
+      bill:paid,lost,carrier:hire?.m.id,guard:protectedRoute?book.deals[protectedRoute.id].patrol:escort?.m.id,
+      raider:lost?pirate.m.id:null}));
     return;
   }
   // Last resort, small local loads only. No free cargo or negative cash.
@@ -192,11 +213,13 @@ function order(s,g,turn){
 export function tick(s){
   const book=s.atlas;
   if(!book)return;
+  if(book.commissions.job)Commissions.tick(s,credit,settle,firms,usable);
   if(book.flights.length){
     book.flights=book.flights.filter(f=>{
       if(f.arrive>s.day)return true;
       const a=book.offices[f.to];
       a.store+=f.units;a.bought+=f.units;
+      book.arrivals[f.to]=f;
       for(const t of sourcesFor[f.to].find(r=>r.from===f.from).legs)book.deals[t.id].moved+=f.units;
       return false;
     });
@@ -205,6 +228,7 @@ export function tick(s){
   book.lastRound=s.day;
   const {cut}=businessCycle(s);
   const turn=cycles(s.day);
+  for(const w of Object.values(book.work))if(w.operator)Operators.review(w.operator,s.day,cut);
   for(const g of governments)processOffice(s,g,turn,cut);
   for(let i=0;i<governments.length;i++)order(s,governments[(i+turn)%governments.length],turn);
   for(const t of agreements){
@@ -251,6 +275,7 @@ export function patrol(s,id){
   bookFlagshipFinance(s,{fees:guardPlan.cost});
   settle(s,bid);
   d.cover=s.day+guardPlan.days;
+  d.patrol=bid.m.id;
   const message=byTreaty[id].name+' · '+bid.m.name+' received '+money(guardPlan.cost)+' to escort public convoys until day '+d.cover+'.';
   s.log(message);return s.say(message);
 }
@@ -269,6 +294,11 @@ export function supply(s,id){
   const message=t.name+' · '+q.qty+' '+GOODS[q.good].short+' delivered for '+money(q.total)+' · '+money(receipt.profit)+' margin before travel. '+(d.progress?d.progress+'/8 units toward your certificate.':t.cut+'% off this corridor until day '+d.until+'.');
   s.log(message);return s.say(message);
 }
+export function surveyBid(s){return Commissions.quote(s,local(s),tender);}
+export function charter(s,owner,key){
+  if(owner==='file')return Commissions.deliver(s,local(s),key);
+  return Commissions.sign(s,local(s),owner,key,tender,debit);
+}
 export function archive(s,key){
   if(typeof key!=='string'||!Object.hasOwn(s.bodySurveys,key))return null;
   const [port,body]=key.split('|'),p=systemById[port],r=s.bodySurveys[key];
@@ -278,10 +308,10 @@ export function archive(s,key){
   const buyer=local(s),sale=s.atlas.rights[key];
   const focus=buyer&&['lanhk','imperial','rha'].includes(buyer.id);
   const wreck=trail?s.atlas.wrecks[key]:null;
-  const base=trail?(wreck?.outcome==='cut'?12600:5200):p.wild?5100:terrain.rich?1650:580;
+  const base=trail?(wreck?.outcome==='cut'?14500:12400):p.wild?12200:terrain.rich?1650:580;
   const price=Math.round(base*(focus?1.2:1)*Math.max(.2,1-age/220));
   return {key,port,body,trail,wreck,sale,age,buyer,price,premium:Math.round(price*1.7),release:r.day+days,
-    title:terrain.name,blocked:sale?'Already sold.':!buyer?'Visit a government customs desk.':age<days?'Analysis in progress.':null};
+    title:terrain.name,blocked:sale?'Already sold.':s.atlas.commissions.job?.key===key?'Under commission.':!buyer?'Visit a government customs desk.':age<days?'Analysis in progress.':null};
 }
 // A flight returns to the current anchorage. A dated trace can be sold
 // without going aboard. A successful recovery authenticates the manifest.
@@ -312,11 +342,13 @@ export function publish(s,key,mode){
   const {buyer,title}=row,price=mode==='sealed'?row.premium:row.price;
   const a=s.atlas.offices[buyer.id];
   if(a.cash<price+2500)return s.say('No funds after protecting the emergency reserve.',false);
-  debit(a,price);s.atlas.research+=price;s.company.cash+=price;
-  bookFlagshipFinance(s,{income:price});
+  const ledger=s.atlas.commissions,offset=Math.min(ledger.owed,price);
+  debit(a,price);s.atlas.research+=price-offset;s.company.cash+=price-offset;
+  ledger.owed-=offset;
+  if(price>offset)bookFlagshipFinance(s,{income:price-offset});
   s.atlas.rights[key]={buyer:buyer.id,day:s.day,mode,value:price};
   if(mode==='open')for(const t of links[buyer.id])s.atlas.deals[t.id].trust=Math.min(100,s.atlas.deals[t.id].trust+2);
-  const message=title+' · '+buyer.name+' paid '+money(price)+' for '+(mode==='sealed'?'exclusive':'public')+' survey rights.';
+  const message=title+' · '+buyer.name+' paid '+money(price)+' for '+(mode==='sealed'?'exclusive':'public')+' survey rights.'+(offset?' Repaid '+money(offset)+' on the missed commission.':'');
   s.log(message);return s.say(message);
 }
 export function problems(s){
@@ -327,6 +359,11 @@ export function problems(s){
     const a=b.offices[g.id];
     if(!a||a.cash<0||a.cash>500000||a.store<0||a.store>60||a.supply<0||a.supply>90||a.cash!==52000+a.income-a.spent)
       issues.push('Reserve ledger discrepancy '+g.id);
+  }
+  for(const m of firms){
+    if(m.home)continue;
+    const x=b.work[m.id]?.operator;
+    if(!x||x.cash<0||!Operators.balances(m,x))issues.push('Contractor ledger discrepancy '+m.id);
   }
   if(b.flights.some(f=>f.arrive<=s.day||!byTreaty[f.deal]))issues.push('Invalid cabinet delivery');
   return issues;

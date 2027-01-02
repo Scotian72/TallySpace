@@ -25580,6 +25580,137 @@ test('ATL15 the chart traces actual import stops, marks in-flight loads and with
   }
   s.ship.location='lantern-gate';assert.ok(!view().includes('Current consignment'));
 });
+test('ATL16 a public operator finances a real boat, waits 56 days and cannot promise the same berth twice',async()=>{
+  const Ops=await import('../src/engine/PublicOperators.js');
+  const {firms}=await import('../src/engine/ClusterCouncil.js');
+  const m=firms.find(m=>m.id==='rider-new');
+  const x=Ops.initial(m);
+  assert.equal(x.boats,1);
+  Ops.post(x,1,5100,200);
+  assert.equal(Ops.checkCapacity(x,1,100),false);
+  Ops.review(x,29,0);assert.equal(x.yard,85);assert.equal(x.added,1);
+  assert.equal(x.cash,2050+4900-2400-18);
+  const y=Ops.loadOperator(m,x,29);assert.deepEqual(y,x);
+  Ops.review(y,57,0);assert.equal(y.boats,1);
+  Ops.review(y,85,0);assert.equal(y.boats,2);
+  Ops.post(y,85,250,110);assert.ok(Ops.checkCapacity(y,85,100));
+  Ops.post(y,85,250,110);assert.ok(!Ops.checkCapacity(y,85,100));
+  assert.ok(Ops.balances(m,y));
+});
+test('ATL17 an unfunded raider sells assets and can shut down permanently instead of receiving free boats',async()=>{
+  const Ops=await import('../src/engine/PublicOperators.js');
+  const {firms}=await import('../src/engine/ClusterCouncil.js');
+  const m=firms.find(m=>m.id==='salt-new');
+  const x=Ops.initial(m);
+  for(let day=29;day<20000;day+=28)Ops.review(x,day,28);
+  assert.equal(x.boats,0);assert.equal(x.sold,3);
+  assert.equal(Ops.checkCapacity(x,20000,1),false);
+  assert.ok(Ops.balances(m,x));assert.deepEqual(Ops.loadOperator(m,x,20000),x);
+  assert.deepEqual(Ops.loadOperator(m,{...x,boats:8},20000),Ops.initial(m));
+});
+test('ATL18 a live patrol contract reaches its independent operator with one payment and survives a save',async()=>{
+  const {patrolQuote}=await import('../src/engine/ClusterCouncil.js');
+  let s=newDerelictGame();s.buyGoods('food',8);s.supplyTreaty('ark-brador');
+  for(const id of ['charter-escorts','red-winch','fens-tow'])s.firmBooks[id].wear=100;
+  const {bid}=patrolQuote(s,'ark-brador'),id=bid.m.id;
+  const before=s.atlas.work[id].operator.cash;
+  assert.ok(s.sponsorPatrol('ark-brador').ok);
+  const x=roundTrip(s).atlas.work[id].operator;
+  assert.equal(x.cash,before+240-bid.cost);assert.equal(x.receipts,240);
+});
+test('ATL19 a filed bearing opens a competitive charter before first contact. The money stays in escrow until filing',async()=>{
+ const {surveyBid}=await import('../src/engine/ClusterCouncil.js');
+ const s=newTerritoryGame({territory:'cinder-veil',seed:1240});
+ const q=surveyBid(s),cash=s.company.cash,budget=s.atlas.offices[q.buyer].cash;
+ assert.equal(q.key,'veil-pivot|moon');assert.equal(q.due,s.day+84);
+ assert.ok(!s.surveyCharter('player','veil-pivot|belt').ok);
+ assert.ok(s.surveyCharter('player',q.key).ok);
+ assert.equal(s.atlas.offices[q.buyer].cash,budget-q.price);
+ assert.equal(s.company.cash,cash+q.advance);
+ assert.ok(!s.surveyCharter('player',q.key).ok);
+ s.territoryAction('pack');s.territoryAction('reserve');
+ assert.ok(s.travel('veil-pivot').ok);play(s,s.ship.travelPlan.daysRemaining);
+ assert.ok(s.surveyBody('crew',...q.key.split('|')).ok);
+ assert.ok(!s.surveyCharter('file',q.key).ok);
+ assert.ok(s.travel('slag-hook').ok);play(s,s.ship.travelPlan.daysRemaining);
+ assert.ok(!s.surveyCharter('file',q.key).ok);play(s,21);
+ const g=roundTrip(s),balance=g.company.cash;
+ assert.ok(!g.sellSurvey(q.key,'open').ok);
+ assert.ok(g.surveyCharter('file',q.key).ok);
+ assert.equal(g.company.cash-balance,q.price-q.advance);
+ assert.equal(g.atlas.research,q.price);
+ assert.equal(g.atlas.rights[q.key].value,q.price);
+ assert.ok(!roundTrip(g).surveyCharter('file',q.key).ok);
+});
+test('ATL20 an expired commission refunds the balance, lowers trust and attaches an advance to the next chart sale',async()=>{
+ const {surveyBid,tick,archive}=await import('../src/engine/ClusterCouncil.js');
+ const s=newDerelictGame(),q=surveyBid(s),a=s.atlas.offices[q.buyer];
+ assert.ok(s.surveyCharter('player',q.key).ok);
+ assert.ok(s.surveyBody('crew','hollow-drift','moon').ok);
+ const after=a.cash;
+ s.day=q.due;tick(s);assert.ok(s.atlas.commissions.job);
+ const trust=s.atlas.deals['ark-brador'].trust;
+ s.day++;tick(s);tick(s);
+ assert.equal(a.cash-after,q.price-q.advance);
+ assert.equal(s.atlas.deals['ark-brador'].trust,trust-8);
+ const g=roundTrip(s),key='hollow-drift|moon',pay=archive(g,key).premium,cash=g.company.cash;
+ assert.equal(g.atlas.commissions.owed,q.advance);
+ assert.ok(g.sellSurvey(key,'sealed').ok);
+ assert.equal(g.company.cash,cash+Math.max(0,pay-q.advance));
+ assert.equal(g.atlas.commissions.owed,Math.max(0,q.advance-pay));
+});
+test('ATL21 passing a survey pays a real competing business only after its return. Lost trips release escrow',async()=>{
+ const {surveyBid,tick}=await import('../src/engine/ClusterCouncil.js');
+ let won=false,failed=false;
+ for(let seed=80;seed<115&&(!won||!failed);seed++){
+   const s=newDerelictGame({seed}),q=surveyBid(s),cash=s.company.cash;
+   assert.ok(s.surveyCharter('outside',q.key).ok);
+   const g=roundTrip(s),desk=g.atlas.offices[q.buyer],after=desk.cash;
+   assert.equal(g.atlas.work[q.bidder].paid,0);
+   g.day=g.atlas.commissions.job.due;tick(g);
+   assert.equal(g.company.cash,cash);
+   assert.equal(g.atlas.commissions.job,null);
+   const paid=g.atlas.work[q.bidder].paid;
+   assert.equal(paid+desk.cash-after,q.price);
+   if(paid)won=true;else failed=true;
+ }
+ assert.ok(won&&failed);
+});
+test('ATL22 survey filing and charter delivery dispatch through independent browser actions',async()=>{
+ const code=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
+ const ids=Array.from(code.matchAll(/^  ['"]([a-z0-9-]+)['"]:/gm),match=>match[1]);
+ assert.ok(ids.includes('survey-file')&&ids.includes('charter-deliver'));
+ assert.deepEqual(ids.filter((id,i)=>ids.indexOf(id)!==i),[]);
+ const {atlas}=await import('../src/ui/Atlas.js');
+ const s=newTerritoryGame({territory:'cinder-veil',seed:1240});
+ assert.ok(atlas(s,'research').includes('data-action="survey-match"'));
+});
+test('ATL23 a raided load reconciles the bill, gang receipt, cargo and delivered manifest. Reports stay local',async()=>{
+ const {tick}=await import('../src/engine/ClusterCouncil.js');
+ const {atlas}=await import('../src/ui/Atlas.js');
+ const {GOODS}=await import('../src/data/trade.js');
+ const s=newDerelictGame({tiered:true,seed:4});
+ s.day=29;tick(s);
+ const f=s.atlas.flights.find(f=>f.to==='ark'),a=s.atlas.offices.ark;
+ assert.ok(f&&f.raider&&f.units+f.lost===12&&f.bill>0);
+ assert.equal(s.atlas.work[f.raider].paid,Math.floor(f.lost*GOODS.food.base/2));
+ assert.ok(!atlas(s,'treaties','ark').includes('Last convoy'));
+ const old=a.store;
+ const g=roundTrip(s);
+ for(let day=30;day<=f.arrive;day++){g.day=day;tick(g);}
+ assert.equal(g.atlas.offices.ark.store,old+f.units);
+ assert.deepEqual(g.atlas.arrivals.ark,f);
+ const h=roundTrip(g);assert.deepEqual(h.atlas.arrivals.ark,f);
+ assert.ok(atlas(h,'treaties','ark').includes('companies|'+f.raider));
+ h.ship.location='lantern-gate';assert.ok(!atlas(h,'treaties','ark').includes('Last convoy'));
+});
+test('ATL24 all registered companies have one of six distinct working ship silhouettes',async()=>{
+ const {recognition}=await import('../src/ui/Heraldry.js');
+ const {firms}=await import('../src/engine/ClusterCouncil.js');
+ const art=firms.map(recognition);
+ assert.equal(new Set(art).size,6);
+ assert.ok(art.every(x=>x.includes('role="img"')&&!x.includes('undefined')));
+});
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });
 
 test('PH1 the lender needs a registered sighting, collectible collateral, and a finite budget', () => {

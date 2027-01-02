@@ -3,9 +3,10 @@ import {REGIONS,GATES} from '../data/regions.js';
 import {systemById as ports,systemsIn} from '../data/systems.js';
 import {GOODS} from '../data/trade.js';
 import {peoples} from '../data/peoples.js';
-import {insignia,livery,portrait,orbital} from './Heraldry.js';
+import {insignia,livery,portrait,orbital,recognition} from './Heraldry.js';
 import {formatTallies as gt} from '../currency.js';
-import {wreckQuote,patrolQuote,archive,local,firms,offer,reserves,sourcesFor} from '../engine/ClusterCouncil.js';
+import {title as surveyTitle} from '../engine/SurveyCommissions.js';
+import {surveyBid,wreckQuote,patrolQuote,archive,local,firms,offer,reserves,sourcesFor} from '../engine/ClusterCouncil.js';
 import {guardPlan,peer,links,relation,routes,jurisdiction} from '../engine/Treaties.js';
 import {gateOnChart,gateToll,tollFor,gateBlocker} from '../engine/Regions.js';
 import {chartKnown} from '../engine/Contacts.js';
@@ -84,9 +85,10 @@ function ministers(s,key){
 function companies(s,key){
  const m=firms.find(f=>f.id===key)??firms[0],dom=states[m.state],near=local(s)?.id===m.state;
  const account=near&&m.home?companyAccounts(s,m.id):null,w=s.atlas.work[m.id];
- return `<div class="atlas-company"><div>${livery(m)}<small>${m.sector} / ${m.cohort} at charter</small><h3>${esc(m.name)}</h3>${pick('governments',dom.id,(m.sector==='Piracy'?'Last base · ':'Jurisdiction · ')+dom.name)}
+ return `<div class="atlas-company">${recognition(m)}<div>${livery(m)}<small>${m.sector} / ${m.cohort} at charter</small><h3>${esc(m.name)}</h3>${pick('governments',dom.id,(m.sector==='Piracy'?'Last base · ':'Jurisdiction · ')+dom.name)}
  ${m.home&&chartKnown(s,ports[m.home].region)?button('intel-profile','company|'+m.id,'Company record'):''}</div>
- <div>${account?'Corporate cash '+gt(account.cash)+' · '+account.units+' units · '+esc(account.decision):m.home?'Visit its jurisdiction for current accounts.':m.sector==='Piracy'?'Unregistered raiding group. Receipts estimate stolen cargo at base value.':'Independent contractor. Only public work is recorded.'}
+ <div>${account?'Corporate cash '+gt(account.cash)+' · '+account.units+' units · '+esc(account.decision):m.home?'Visit its jurisdiction for current accounts.':m.sector==='Piracy'?'Unregistered raiding group. Fences pay half the base cargo value.':'Independent contractor on the procurement register.'}
+ ${near&&w.operator?'<p>'+gt(w.operator.cash)+' available · '+w.operator.boats+' working boats · '+gt(w.operator.fees)+' retainers and upkeep'+(w.operator.yard?' · delivery day '+w.operator.yard:!w.operator.boats?' · closed':'')+'</p>':''}
  <p>${near?w.runs+' public operations · '+gt(w.paid)+' gross · '+gt(w.cost)+' direct costs':'Remote operating figures unavailable.'}</p></div></div>
  ${industries.map(k=>'<h4>'+k+'</h4><div class="atlas-firms">'+firms.filter(f=>f.sector===k).map(f=>pick('companies',f.id,livery(f)+'<span>'+esc(f.name)+'<small>'+f.cohort+'</small></span>',f===m)).join('')+'</div>').join('')}`;
 }
@@ -103,6 +105,19 @@ function guardOffer(s,t,d){
  return '<details><summary>Sponsor a patrol · '+gt(guardPlan.cost)+'</summary>'+note+
    '<p>For '+guardPlan.days+' days your toll drops from '+gt(normal)+' to '+gt(covered)+' on this hull. Recover the fee after '+trips+' crossings.</p>'+
    button('treaty-patrol',t.id,'Hire '+esc(bid.m.name)+' · '+gt(guardPlan.cost))+'</details>';
+}
+function arrivalLog(s,g){
+ const f=s.atlas.arrivals[g.id];
+ if(!f)return '';
+ const label=(id,fallback)=>{
+   const firm=firms.find(m=>m.id===id);
+   return firm?pick('companies',id,livery(firm)+esc(firm.name)):fallback;
+ };
+ const trace=pick('map',ports[s.ship.location].region+':'+f.from,'Trace imports');
+ return `<details class="arrival-note"><summary>Last convoy · day ${f.arrive} · ${f.units} ${GOODS[g.need].short.toLowerCase()} received</summary>
+ <p>${states[f.from].name} → ${g.name} · ${f.units+f.lost} shipped · ${f.units} received. ${f.bill?'Procurement bill '+gt(f.bill)+' · '+gt(Math.round(f.bill/f.units))+' per unit received.':''}</p>
+ <div class="atlas-tools">Carrier ${label(f.carrier,'Public packet service')} · Escort ${label(f.guard,'None recorded')}</div>
+ ${f.lost?'<p>'+f.lost+' taken by '+label(f.raider,'unknown raiders')+'</p>':''}${trace}</details>`;
 }
 function treaties(s,key){
  const mine=local(s),g=states[key]??mine??governments[0],near=mine===g,a=s.atlas.offices[g.id];
@@ -124,6 +139,7 @@ function treaties(s,key){
  <p>Exports ${GOODS[g.output].short.toLowerCase()} · takes ${good.toLowerCase()}. ${near?'Day '+s.day+' · '+a.store+' on hand · '+(reserves(s,g.id)-a.store)+' inbound · '+gt(a.cash)+' available. '+a.rationed+' rounds rationed.':'Dock in this territory for stock, funding and current suspensions.'}</p>
  ${near?'<p>Deliver up to eight units from your hold. Eight units in total earn 180 days of toll relief in both directions on the listed gates. Your transit licence and local clearances still apply. An unfunded agreement can suspend relief.</p>'+button('goto-tab','market','Open market')+
  '<details><summary>Follow the supply chain</summary><p>Revenue including exports '+gt(a.income)+' · spending '+gt(a.spent)+' · opening budget 52,000 GT. Reserve target 24. Below 18,000 GT the office defers projects. Below 6,000 it stops hiring guards. Emergency purchases cost triple base plus 70 GT per unit. Each 28 days the office consumes 5–9 units. Shortages increase the offer.</p>'+sourcesFor[g.id].map(r=>'<p>'+states[r.from].name+' → '+r.legs.map(l=>l.name).join(' → ')+' · '+r.days+' days<br><small>'+r.stops.map(p=>chartKnown(s,ports[p].region)?esc(ports[p].short):'Unconfirmed').join(' › ')+'</small></p>').join('')+'</details>':''}
+ ${near?arrivalLog(s,g):''}
  <div class="atlas-deals">${routesHere}</div>`;
 }
 function wreckView(s,r){
@@ -132,12 +148,31 @@ function wreckView(s,r){
  if(r.wreck)return title+(r.wreck.outcome==='cut'?'Manifest secured · '+r.wreck.units+' salvage':'Array damaged · signal lost. The original survey can still be sold.');
  if(r.sale)return title+'Search rights transferred.';
  const q=wreckQuote(s,r.key);
- return title+'<p>Search once before sale for a more valuable manifest and up to 12 salvage. A failed search damages sensors by 12 points.</p>'+
+ return title+'<p>Search once before sale for a manifest and up to 12 salvage. The manifest raises open market value. Signed bids remain fixed. A failed search damages sensors by 12 points.</p>'+
    (q.block?esc(q.block):'<p>'+esc(q.lead)+' · '+q.risk+'% risk</p>'+button('search-evacuation',r.key,'Search · 1 day · '+q.fuel+' fuel'));
+}
+function charterPanel(s){
+ const desk=s.atlas.commissions,j=desk.job??surveyBid(s);
+ if(desk.owed)return '<p>Outstanding survey advance · '+gt(desk.owed)+'. Future chart payments clear this balance before another advance.</p>';
+ if(!j)return '<p>'+(desk.next>s.day?'New bids from day '+desk.next+'.':'No funded survey here. Check another desk or return with a frontier chart.')+'</p>';
+ const gov=states[j.buyer],name=esc(firms.find(f=>f.id===j.bidder).name);
+ const p=j.key.split('|')[0],title=esc(surveyTitle(j.key));
+ const report=s.bodySurveys[j.key],ready=report&&report.day+(ports[p].wild?21:10);
+ const days=ports[p].wild?21:10;
+ const header='<h4>'+gov.name+' · '+title+'</h4>';
+ let body='';
+ const carrying='<p>Flagship payroll during '+days+' days of analysis is '+gt(days*s.dailyWages)+'. You can keep working while the lab processes the chart. Budget separately for travel, supplies and repairs.</p>';
+ if(!desk.job)body='<p>'+name+' bid '+gt(j.price)+' for exclusive rights. Match it for '+gt(j.advance)+' now and '+gt(j.price-j.advance)+' on delivery. Return to '+gov.name+' by day '+j.due+' including '+(ports[p].wild?21:10)+' days of analysis. You cover travel and risk.</p>'+
+  '<p>You can ignore this offer. Signing or passing commits the desk for 84 days. Missing a deadline costs 8 trust and the advance comes out of future chart sales.</p>'+
+  button('survey-match',j.key,'Match bid · receive '+gt(j.advance))+button('survey-pass',j.key,'Pass to '+name)+carrying;
+ else if(j.owner==='outside')body='<p>'+name+' has the contract. Expect a dispatch after day '+j.due+'.</p>';
+ else body='<p>Advance '+gt(j.advance)+' received · '+gt(j.price-j.advance)+' held in escrow. File by day '+j.due+' at any desk operated by '+gov.name+'.</p>'+
+  (!report?'Survey the '+esc(j.key.split('|')[1])+' at '+portButton(p):s.day<ready?'Analysis completes day '+ready+'.':local(s)!==gov?'Return to '+gov.name+'.':button('charter-deliver',j.key,'Deliver report · '+gt(j.price-j.advance)))+carrying;
+ return '<article class="supply-trace">'+header+body+'</article>';
 }
 function research(s){
  const rows=Object.keys(s.bodySurveys).map(key=>archive(s,key)).sort((a,b)=>Number(!!a.sale)-Number(!!b.sale)||a.age-b.age);
- return `<h3>Survey exchange</h3><p>Survey a planet, moon or belt on the system chart. Analysis takes 10 days, or 21 on the frontier. Early findings command higher prices. Lanhk, Imperial and Rha desks pay 20% more. Choose one licence per report.</p>
+ return `<h3>Survey exchange</h3>${charterPanel(s)}<p>Survey a planet, moon or belt on the system chart. Analysis takes 10 days, or 21 on the frontier. Early findings command higher prices. Lanhk, Imperial and Rha desks pay 20% more. Choose one licence per report.</p>
  <p>Public release adds two trust points with the buyer’s treaty partners. Exclusive rights pay a 70% premium. You retain your navigational record.</p>
  ${button('goto-tab','bridge','Open Bridge')}<div class="atlas-deals">${rows.map(r=>`<article><small>${r.age} DAYS OLD</small><h4>${esc(r.title)}</h4>
  ${wreckView(s,r)}

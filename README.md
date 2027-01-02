@@ -2,9 +2,11 @@
 
 A browser-based space logistics management sim. You and your co-founder share a tired skiff and find a warship in a decaying orbit. Get her flying, keep your crew paid, and build a company across the Tally Reach.
 
-Current version **v3.10.0**. [Cluster atlas, trace guide and trial results](docs/ATLAS-v3.10.0.md) · [Government flags](docs/atlas-flags.png) · [Leaders](docs/atlas-faces.png) · [Company marks](docs/atlas-houses.png) · [Opening chart](docs/atlas-map.png)
+Current version **v3.10.0**. [Cluster atlas, trace guide and trial results](docs/ATLAS-v3.10.0.md) · [Government flags](docs/atlas-flags.png) · [Leaders](docs/atlas-faces.png) · [Company marks](docs/atlas-houses.png) · [Opening chart](docs/atlas-map.png) · [Ships by role](docs/atlas-fleets.png) · [Trial of survey margins](docs/charter-trials-v3.10.0.csv)
 
 Start in **Regions → Cluster atlas → Treaties**. At Hollow Drift, buy food on the market and deliver eight units to Arlevak on Ark passage. Check the margin and projected gate savings. Ship names are yours to choose on recovery.
+
+For an offline playtest run `node tools/build-offline.mjs ../TallySpace-Offline` from this repo. Add the optional practice scenarios with `node tools/atlas-practice.mjs ../TallySpace-Offline`. Open **Play TallySpace.html** after extracting the package. Use **Download** before importing another save. The included **Flag book.html** is a portable illustrated reference.
 
 Earlier updates · [Illustrated founders and first-year results](docs/BALANCE-v3.9.3.md) · [Peoples of the cluster](docs/CLUSTER-v3.9.md) · [Offline lore questionnaire](docs/Cluster-Lore.html) · [Expansion, workshop products and crew supplies](docs/EXPANSION-v3.8.6.md) · [New 50-year comparison](docs/BALANCE-v3.8.6.md) · [Species, industry and crew retention](docs/CLUSTER-v3.8.5.md) · [50-year balance results](docs/BALANCE-v3.8.5.md) · [HQ and charter hire](docs/CAPITAL-v3.8.4.md) · [Building a colony with a working fleet](docs/SETTLEMENT-v3.8.2.md). Start in the cockpit with your co-founder, walk the [command deck](docs/COMMAND.md) and check your terminal for news. Radio, courier and messenger drone delays apply in both directions.
 
