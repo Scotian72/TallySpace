@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE||'playwright');
 const root=resolve(process.argv[2]),folder=resolve(root,'Practice saves');
 const samples=readdirSync(folder).filter(n=>n.endsWith('.save')).sort();
-assert.equal(samples.length,7);
+assert.equal(samples.length,8);
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN,timeout:120000});
 async function test(width,n){
  const p=await browser.newPage({viewport:{width,height:844}});
@@ -48,7 +48,24 @@ async function test(width,n){
    }
    await p.locator('#command-room').waitFor();await dismiss();
    const start=await read();
-   if(n===1){
+   if(n===8){
+     await open('shipyard');
+     const card=p.locator('.yard-card').filter({hasText:'Old Courage'}).first();
+     const role=card.locator('.spx-role[data-role="mining"]');
+     await reveal(role);
+     const buy=role.locator('[data-action="staff-specialist"]');
+     await buy.waitFor();
+     assert.match(await buy.innerText(),/96,367/);
+     assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+     if(process.env.WATCH_SHOTS)await role.screenshot({path:resolve(process.env.WATCH_SHOTS,'watch-'+width+'.png')});
+     await buy.click();
+     await dismiss();
+     const record=await read();
+     assert.equal(start.company.cash-record.company.cash,96367);
+     assert.equal(record.fleet[0].orders.focus,'Mining');
+     assert.equal(record.fleet[0].crew.length,2);
+     assert.ok(record.fleet[0].ship.modules.includes('mining-rig'));
+   }else if(n===1){
      await open('derelict');
      const input=p.locator('#first-registry');await reveal(input);
      await input.fill('Copper Sky');await act('[data-action=derelict-rescue]');
@@ -90,6 +107,13 @@ async function test(width,n){
    const after=await read();
    await p.reload();await p.click('#continue-session');await p.locator('#command-room').waitFor();
    const loaded=await read();
+   if(n===8){
+     assert.equal(loaded.fleet[0].totals.initialOutlay,96000);
+     await open('fleet');
+     assert.match(await p.locator('.spx-return').innerText(),/96,367/);
+     assert.deepEqual(loaded.fleet[0].orders,after.fleet[0].orders);
+     assert.equal(loaded.fleet[0].crew[0].name,after.fleet[0].crew[0].name);
+   }
    assert.deepEqual(loaded.atlas,after.atlas);
    assert.equal(loaded.ships[0].name,after.ships[0].name);
    assert.deepEqual(errors,[]);
@@ -97,5 +121,5 @@ async function test(width,n){
  }finally{await p.close()}
 }
 try{
- for(const width of [1280,390])for(let n=0;n<=7;n++)await test(width,n);
+ for(const width of [1280,390])for(let n=process.argv[3]==='watch'?8:0;n<=8;n++)await test(width,n);
 }finally{await browser.close()}

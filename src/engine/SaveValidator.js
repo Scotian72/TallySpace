@@ -445,6 +445,8 @@ function validateFleet(data, repairs) {
     ['totals', 'quarterStart'].forEach((k) => {
       const t = e[k] ?? {};
       e[k] = { income: isNum(t.income) ? t.income : 0, costs: isNum(t.costs) ? t.costs : 0 };
+      if (k === 'totals' && Number.isSafeInteger(t.initialOutlay) && t.initialOutlay>0)
+        e[k].initialOutlay=t.initialOutlay;
       if (k === 'totals' && Number.isSafeInteger(t.brokerFees) && t.brokerFees > 0 && t.brokerFees <= e[k].costs)
         e[k].brokerFees = t.brokerFees;
       if (k === 'totals' && Number.isSafeInteger(t.backloadIncome) && t.backloadIncome > 0 && t.backloadIncome <= e[k].income)

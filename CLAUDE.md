@@ -4,7 +4,9 @@ Claude Code loads this file at the start of every session in this repository. It
 
 ---
 
-## Current handoff · v3.10.0
+## Current handoff · v3.10.1
+
+Read [the specialist trials](docs/SPECIALISTS-v3.10.1.md). The cash purchase path is optional. A watch uses local applicants, ordinary Fleet orders and existing budget checks. The captain's signing money belongs in ship costs. Only the hull and fitting belong in totals.initialOutlay. Older ships have no stated basis. Keep BoardFunds escrow finite. Run node tools/run-tests.mjs --suites=SPX,ATL and the full suite. Practice save 08 comes from a fresh career at the first affordable mining purchase.
 
 Read [the atlas audit](docs/ATLAS-v3.10.0.md) before the earlier examples. The recovered hull has a missing plate and an erased core. Choose a name on recovery. Retain existing player names on load. Historical names below are obsolete for new careers. Keep sovereignty, port operators, species and firms distinct. The active political simulation lives in ClusterCouncil and Treaties. Run node tools/run-tests.mjs --suites=ATL and the full regressions after changes. Use node tools/build-lore.mjs before packaging a changed questionnaire. Keep personal data out of commits.
 

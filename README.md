@@ -2,7 +2,9 @@
 
 A browser-based space logistics management sim. You and your co-founder share a tired skiff and find a warship in a decaying orbit. Get her flying, keep your crew paid, and build a company across the Tally Reach.
 
-Current version **v3.10.0**. [Cluster atlas, trace guide and trial results](docs/ATLAS-v3.10.0.md) · [Government flags](docs/atlas-flags.png) · [Leaders](docs/atlas-faces.png) · [Company marks](docs/atlas-houses.png) · [Opening chart](docs/atlas-map.png) · [Ships by role](docs/atlas-fleets.png) · [Trial of survey margins](docs/charter-trials-v3.10.0.csv)
+Current version **v3.10.1**. [Specialist watches and paired trials](docs/SPECIALISTS-v3.10.1.md) · [Career data](docs/specialist-trials-v3.10.1.csv) · [Cluster atlas, trace guide and trial results](docs/ATLAS-v3.10.0.md) · [Government flags](docs/atlas-flags.png) · [Leaders](docs/atlas-faces.png) · [Company marks](docs/atlas-houses.png) · [Opening chart](docs/atlas-map.png) · [Ships by role](docs/atlas-fleets.png) · [Trial of survey margins](docs/charter-trials-v3.10.0.csv)
+
+For a second ship without a freight trial, open **Shipyard → Used ships → Hire a specialist watch**. Review the named crew, equipment and 28-day cash forecast before you buy. Open **Fleet** to see how much of the initial investment that ship has recovered. The offline kit includes practice save 08 at the yard.
 
 Start in **Regions → Cluster atlas → Treaties**. At Hollow Drift, buy food on the market and deliver eight units to Arlevak on Ark passage. Check the margin and projected gate savings. Ship names are yours to choose on recovery.
 

@@ -1747,6 +1747,14 @@ export function overflowFreight(s,entry,view,book,floor) {
   return workBrokers(s,entry,view,{book,floor});
 }
 
+// A restricted trade can disappear from the local board altogether. Keep the
+// original orders when choosing the next port. Never invent a new lane or job.
+export function specialistMarkets(focus, candidates, world) {
+  if (!['Mining','Scrapping','salvage'].includes(focus)) return [];
+  const types = focusTypes(focus).filter(type=>CONTRACT_TYPES[type].offered);
+  return candidates.filter(id=>types.some(type=>CONTRACT_TYPES[type].offered(systemById[id],world.security(id))));
+}
+
 function workBrokers(s,entry,view,relief=null) {
   const {ship,orders}=entry, {rng}=s, here=systemById[ship.location], dispatch=orders.dispatch;
   // Work the brokers for a job that fits the orders. Marrow Line works the
@@ -1778,12 +1786,19 @@ function workBrokers(s,entry,view,relief=null) {
     entry.totals.brokerFees = (entry.totals.brokerFees ?? 0) + F.brokerFee;
     report(s, entry, 'Broker search at ' + here.short + ' · ' + formatTallies(F.brokerFee) + ' for ' + F.extraOffers + ' more leads.', false);
   }
+  const sector = workRegion(entry);
+  const nextMarkets = specialistMarkets(orders.focus, destinations.filter(id=>!sector || systemById[id].region===sector),world);
   const offers = Array.from({ length: F.offersPerDay + (extended ? F.extraOffers : 0) }, (_, index) => s.contractBoard.generateContract(s.day, here, s.reputation, world,
-    index === 0 && focus.length ? { to: rng.pick(destinations), kind: rng.pick(focus) } : undefined));
+    index === 0 && focus.length ? { to: rng.pick(nextMarkets.length ? nextMarkets : destinations), kind: rng.pick(focus) } : undefined));
   if (s.reachRng.next() < Reach.rivalShare(s, here.id) * REACH_RULES.snipeChance) {
     const best = offers.reduce((a, c) => (c.payout > a.payout ? c : a));
     offers.splice(offers.indexOf(best), 1);
     report(s, entry, `${RIVAL.name} beat her to the ${best.type} job to ${systemById[best.destination].short}.`, false);
+  }
+  if (['salvage','Scrapping','Salvage Lead'].includes(orders.focus) && !relief) {
+    for (const [i,c] of offers.entries()) {
+      if (companyCanPost(s,c.companyId,c.type)) offers[i] = BoardFunds.clearanceBid(s,c,view) ?? c;
+    }
   }
   const ranked = offers.map((c) => evaluateOffer(s, entry, view, c)).filter(Boolean).sort((a, b) => b.perDay - a.perDay);
   if (relief?.book) {
@@ -1852,15 +1867,17 @@ function workBrokers(s,entry,view,relief=null) {
     return;
   }
   entry.idleDays += 1;
-  if (!orders.minimumNet && entry.idleDays >= F.idleDaysBeforeMoving && dispatch?.mode !== 'port') {
+  if (!orders.minimumNet && (entry.idleDays >= F.idleDaysBeforeMoving || (!focus.length && nextMarkets.length)) && dispatch?.mode !== 'port') {
     // Keep quoting local work during the cooldown. Never throttle paid
     // voyages, a distress response, or an owner's explicit course.
-    if (entry.lastSearchDay && s.day - entry.lastSearchDay < 14) return;
+    const dry = !focus.length && nextMarkets.length;
+    if (entry.lastSearchDay && s.day - entry.lastSearchDay < (dry ? 4 : 14)) return;
     const open = Reach.openNeighbours(s, here.id).filter((id) => fleetLaneOpen(s, ship, here.id, id));
     const region = workRegion(entry);
     const candidates = region ? open.filter((id) => systemById[id].region === region) : open;
     if (!candidates.length) return;
-    const market = candidates.filter((id) => focus.includes(systemById[id].contractBias));
+    const sites = specialistMarkets(orders.focus,candidates,world);
+    const market = sites.length ? sites : candidates.filter((id) => focus.includes(systemById[id].contractBias));
     const next = rng.pick(market.length ? market : candidates);
     const waited = entry.idleDays;
     if (!next) return;
@@ -2198,6 +2215,8 @@ function depart(s, entry, view, to, contract, baseDays, fixedRate = null, { owne
     earn(s, entry, contract.advance, fixedRate !== null);
     useMiningDrones(ship, contract);
     ship.activeContract = contract;
+    if (contract.notes?.includes(BoardFunds.clearanceNote))
+      report(s,entry,'Private buyer short of funds. Regional clearance booked at 85% of the posted rate.',false);
     reportTrainingLead(s, entry, contract);
     ServiceRoutes.trialDeparture(s, contract, days);
   }
@@ -2526,6 +2545,7 @@ export function deserializeFleet(list, toCrew, day) {
     const totals = { income: 0, costs: 0, ...raw.totals };
     if (!Number.isSafeInteger(totals.brokerFees) || totals.brokerFees < 1 || totals.brokerFees > totals.costs)
       delete totals.brokerFees;
+    if (!Number.isSafeInteger(totals.initialOutlay) || totals.initialOutlay<=0) delete totals.initialOutlay;
     if (!crew.some((person) => person !== ship.captain && person.name === orders.trainee)) orders.trainee = null;
     return {
       id: raw.id,

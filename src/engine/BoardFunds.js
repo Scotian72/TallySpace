@@ -46,6 +46,19 @@ export function quote(s, c, view = s) {
   } };
 }
 
+// A regional clearance desk can tender the same recovery at a discount.
+// Keep the original client and terms untouched until the new bid is chosen.
+// Public work competes with discovery payments and every other public job.
+export const clearanceNote = 'Regional clearance · 15% discount';
+export function clearanceBid(s, c, view) {
+  if (!c.companyId || !['Scrapping','Salvage Lead'].includes(c.type) ||
+      !/^CT-\d+$/.test(c.id) || c.commission || c.boardHold || !quote(s,c,view)?.blocked) return null;
+  const bid = {...c,payout:Math.floor(c.payout*0.85),
+    notes:[...(c.notes??[]),clearanceNote]};
+  delete bid.companyId;
+  return quote(s,bid,view)?.blocked ? null : bid;
+}
+
 export function reserve(s, c, view = s) {
   const q = quote(s, c, view);
   if (!q) return;

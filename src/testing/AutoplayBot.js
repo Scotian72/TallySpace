@@ -54,7 +54,7 @@ const MODULE_PRIORITY = ['cargo-pods', 'armor-plating', 'engine-tune', 'crew-ref
 //                     only fixes things when the ship can't launch. Used to
 //                     check that the game punishes bad play.
 export default class AutoplayBot {
-  constructor({ snapshot, seed, portWork = true, workPolicy = 'public', uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null, contact = null, demand = null, mining = null, territory = null, exerciseOutpost = false, exerciseYard = false, exerciseStation = false, exerciseColony = false, exerciseColonyTrade = false, exerciseHangar = false, exerciseRobotics = false, exerciseCareer = false, exerciseAcademy=false, exerciseFamily=false, exerciseDeep=false, exerciseAtlas=false, exerciseBodies=false, exerciseRecon=false, exercisePursuit=false, exerciseSecurity=false, exerciseCabin=false, exerciseMail=false, exerciseForge=false, releaseOffers=false, exerciseFleetRadio = false, exerciseSpecialty = null, ignoreWreck = false }) {
+  constructor({ snapshot, seed, portWork = true, workPolicy = 'public', uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null, contact = null, demand = null, mining = null, territory = null, exerciseOutpost = false, exerciseYard = false, exerciseStation = false, exerciseColony = false, exerciseColonyTrade = false, exerciseHangar = false, exerciseRobotics = false, exerciseCareer = false, exerciseAcademy=false, exerciseFamily=false, exerciseDeep=false, exerciseAtlas=false, exerciseSpecialists=false, exerciseBodies=false, exerciseRecon=false, exercisePursuit=false, exerciseSecurity=false, exerciseCabin=false, exerciseMail=false, exerciseForge=false, releaseOffers=false, exerciseFleetRadio = false, exerciseSpecialty = null, ignoreWreck = false }) {
     this.releaseOffers = releaseOffers;
     this.session = GameSession.fromSave(snapshot);
     this.session.rng.setState({ seed, state: seed });
@@ -63,6 +63,7 @@ export default class AutoplayBot {
     this.style = style;
     this.exerciseAcademy=exerciseAcademy;
     this.exerciseAtlas=exerciseAtlas;
+    this.specialist = exerciseSpecialists && ['mining','survey','recovery','security'].includes(workPolicy) ? workPolicy : null;
     this.exerciseFamily=exerciseFamily;
     this.exerciseRecon=exerciseRecon||exercisePursuit;
     this.exercisePursuit=exercisePursuit;
@@ -635,7 +636,7 @@ export default class AutoplayBot {
     }
     if (careful) this.manageShipyard();
     if (careful) this.manageFleet();
-    if (careful) this.manageService();
+    if (careful && !this.specialist) this.manageService();
     if (careful) this.manageGate();
     if (careful) this.manageOfficers();
     if (this.exerciseCareer && this.manageCareer()) return;
@@ -656,12 +657,12 @@ export default class AutoplayBot {
     const trading = careful && !Derelict.isAdrift(s) && this.trade;
     this.sellGoods();
     if (this.cinder && this.manageCinder()) return;
-    if (careful && operatingEligible(s) && !s.serviceBook.active && !s.serviceBook.termsProven) {
+    if (!this.specialist && careful && operatingEligible(s) && !s.serviceBook.active && !s.serviceBook.termsProven) {
       const request = s.getArclightTrialRequest();
       if (request && !request.blocker && !s.getServiceView().trial.qualified) this.act('REQUEST_ARCLIGHT_TRIAL', s.requestArclightTrial());
     }
     const reliefHop = this.copperheadSide === 'freeholds' ? this.copperheadReliefHop() : null;
-    const targetHop = reliefHop ?? (careful && !recovering && !s.debtRecovery.opened ? this.serviceYardHop() : null);
+    const targetHop = reliefHop ?? (careful && !recovering && !s.debtRecovery.opened && !this.specialist ? this.serviceYardHop() : null);
     const targetJob = targetHop ? this.pickBestMission(targetHop) : null;
     if (targetHop && !targetJob && this.act(reliefHop ? 'TRAVEL_FOR_RELIEF' : 'TRAVEL_FOR_ROUTE_SHIP', s.travel(targetHop)).ok) return;
     const pick = targetJob ?? this.pickBestMission();
@@ -1421,6 +1422,14 @@ export default class AutoplayBot {
   manageFleet() {
     const s = this.session;
     if (!operatingEligible(s) || s.ship.travelPlan) return;
+    if (this.specialist) {
+      if (s.fleet.length || !s.currentSystem.yard || s.shipOrder) return;
+      const plan = s.specialistPlans(this.specialist)
+        .filter(p=>!p.blocker && p.condition>=65 && p.closing>=5000 && p.remaining>=this.reserve())
+        .sort((a,b)=>b.closing-a.closing)[0];
+      if (plan && this.act('BUY_SPECIALIST',s.buySpecialist(plan.token)).ok) this.report.fleetBought++;
+      return;
+    }
     const skiff = s.getHangarView();
     const qualified = s.getServiceView().trial.packetQualified;
     if (!this.reserveSkiff && !s.fleet.length && qualified && skiff?.state === 'berthed' && !skiff.blocker && s.activeCrew().length > s.ship.minCrew
@@ -1572,6 +1581,7 @@ export default class AutoplayBot {
       .filter(c => !this.excludeContracts?.includes(c.type))
       .filter(c => !this.extractionOnly || c.type === 'Mining')
       .filter(c => policy === 'public' || policy === 'mixed' || (policy === 'survey' ? ['Scouting','Survey','Prospecting']
+        : policy === 'security' ? ['Escort','Bounty Hunt']
         : policy === 'recovery' || policy === 'mining' ? ['Salvage Lead','Scrapping','Mining'] : ['Smuggling','Piracy']).includes(c.type))
       .filter((c) => !destination || c.destination === destination)
       .map((offer) => {

@@ -25711,6 +25711,102 @@ test('ATL24 all registered companies have one of six distinct working ship silho
  assert.equal(new Set(art).size,6);
  assert.ok(art.every(x=>x.includes('role="img"')&&!x.includes('undefined')));
 });
+test('SPX1 specialist quotes are read-only and a cash package needs no freight record',()=>{
+  for(const role of ['survey','recovery','security','mining']){
+    const s=newTestGame();
+    s.company.cash=2000000;
+    const snapshot=()=>JSON.stringify({...s.toSave(),savedAt:null});
+    const before=snapshot();
+    const q=s.specialistPlans(role).find(p=>!p.blocker);
+    assert.ok(q);
+    assert.equal(snapshot(),before);
+    assert.equal(s.getServiceView().trial.packetQualified,false);
+    const original=s.company.crew.slice(), cash=s.company.cash;
+    assert.ok(s.buySpecialist(q.token).ok);
+    const e=s.fleet[0];
+    assert.equal(s.company.cash,cash-q.total);
+    assert.deepEqual(s.company.crew,original);
+    assert.equal(e.ship.captain.name,q.roster[0].name);
+    assert.equal(e.crew.length,e.ship.minCrew);
+    assert.ok(e.ship.modules.includes(q.kit));
+    assert.equal(e.orders.focus,q.focus);
+    assert.equal(e.orders.spendLimit,5000);
+    assert.equal(e.totals.costs,q.signing);
+    assert.equal(s.fleetWages,q.wages);
+    assert.equal(s.getCashProjection(28).closingCash,q.closing);
+    assert.equal(s.buySpecialist(q.token).ok,false);
+    const saved=roundTrip(s).fleet[0];
+    assert.equal(saved.totals.initialOutlay+saved.totals.costs,q.total);
+    assert.equal(saved.orders.focus,q.focus);
+    assert.equal(saved.ship.captain.name,q.roster[0].name);
+  }
+});
+
+test('SPX2 a stale watch, missing recruits and insufficient combined cash leave the yard intact',()=>{
+  const s=newTestGame();
+  s.company.cash=2000000;
+  const q=s.specialistPlans('mining')[0];
+  const listings=s.getShipMarket().map(l=>l.id);
+  s.company.cash=q.total-1;
+  assert.equal(s.buySpecialist(q.token).ok,false);
+  const short=s.specialistPlans('mining')[0];
+  assert.ok(short.blocker);
+  assert.equal(s.buySpecialist(short.token).ok,false);
+  assert.equal(s.company.cash,q.total-1);
+  s.company.cash=2000000;
+  s.company.availableCrew=s.company.availableCrew.filter(c=>c.name!==q.roster[0].name);
+  assert.equal(s.buySpecialist(q.token).ok,false);
+  s.company.availableCrew=[];
+  const empty=s.specialistPlans('mining')[0];
+  assert.ok(empty.blocker);
+  assert.equal(s.buySpecialist(empty.token).ok,false);
+  assert.deepEqual(s.getShipMarket().map(l=>l.id),listings);
+  assert.equal(s.company.cash,2000000);
+  assert.equal(s.fleet.length,0);
+});
+
+test('SPX3 a specialist seeks an actual site among permitted candidates only',async()=>{
+  const {specialistMarkets}=await import('../src/engine/Fleet.js');
+  const world={security:()=>60},ports=['new-canaan','arclight-yard','vesta-ring'];
+  assert.deepEqual(specialistMarkets('Mining',ports,world),['arclight-yard']);
+  assert.deepEqual(specialistMarkets('Mining',['vesta-ring'],world),[]);
+  assert.deepEqual(specialistMarkets('salvage',ports,world),ports.slice(0,2));
+  assert.deepEqual(specialistMarkets('any',ports,world),[]);
+});
+
+test('SPX4 clearance bids reserve public cash, refund unused funds and fail when the region is broke',async()=>{
+  const board=await import('../src/engine/BoardFunds.js');
+  const s=newDerelictGame({tiered:true});
+  const c={id:'CT-777',type:'Salvage Lead',companyId:'arclight-refit',origin:'arclight-yard',
+    destination:'new-canaan',risk:30,payout:5000};
+  const buyer=s.firmBooks[c.companyId];
+  buyer.cash=1000000;
+  assert.equal(board.clearanceBid(s,c,s),null);
+  buyer.cash=100;
+  const bid=board.clearanceBid(s,c,s);
+  assert.equal(bid.payout,4250);
+  assert.equal(bid.companyId,undefined);
+  assert.equal(c.companyId,'arclight-refit');
+  const before=board.regionalCash(s,'reach');
+  board.reserve(s,bid);
+  assert.equal(board.regionalCash(s,'reach'),before-bid.boardHold);
+  board.settle(s,bid,3000);
+  assert.equal(board.regionalCash(s,'reach'),before-3000);
+  assert.equal(buyer.cash,100);
+  assert.equal(board.clearanceBid(s,{...c,type:'Mining'},s),null);
+  s.boardFunds['port:reach']={day:s.day,balance:0};
+  assert.equal(board.clearanceBid(s,c,s),null);
+});
+
+test('SPX5 old and corrupted investment records never create a fictitious buy-in',()=>{
+  const s=newTestGame();
+  s.company.cash=2000000;
+  assert.ok(s.buyUsedForFleet(s.getShipMarket()[0].id,false).ok);
+  assert.equal(roundTrip(s).fleet[0].totals.initialOutlay,undefined);
+  s.fleet[0].totals.initialOutlay=-4000;
+  assert.equal(roundTrip(s).fleet[0].totals.initialOutlay,undefined);
+});
+
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });
 
 test('PH1 the lender needs a registered sighting, collectible collateral, and a finite budget', () => {

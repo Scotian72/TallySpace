@@ -472,6 +472,7 @@ const handlers = {
     const how = String(arg).split('|')[1];
     if (window.confirm(`Take delivery and trade in the ${session.ship.name}? ${how === 'cash' ? 'You pay the balance in cash.' : 'The Forge finances the balance.'}`)) commit(session.takeDelivery(how !== 'cash'));
   },
+  'staff-specialist': (arg) => commit(session.buySpecialist(String(arg))),
   'fleet-buy': (arg) => {
     const [id, how] = String(arg).split('|');
     const listing = session.getShipMarket().find((l) => l.id === id);

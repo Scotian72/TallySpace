@@ -4,6 +4,7 @@ import {mkdirSync,writeFileSync,existsSync} from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import {newDerelictGame,newTerritoryGame} from './helpers.mjs';
+import {captainArchetypes} from '../src/data/captainArchetypes.js';
 import AutoplayBot from '../src/testing/AutoplayBot.js';
 import {surveyBid,tick} from '../src/engine/ClusterCouncil.js';
 
@@ -52,6 +53,13 @@ const desk=newDerelictGame({tiered:true,seed:4});
 for(let d=2;d<=54;d++){desk.day=d;tick(desk)}
 assert.equal(desk.atlas.arrivals.ark.lost,6);
 save('07 Convoy receipt',desk);
+const pilot = new AutoplayBot({snapshot:newDerelictGame({seed:39402,tiered:true,pacing:'long',
+  archetypeId:captainArchetypes[2].id,friend:{name:'Ari North',species:'human',specialty:'engineer',pronouns:'they'}}).toSave(),
+  seed:539402,style:'careful',workPolicy:'mining',exerciseAtlas:true,exerciseAcademy:true,exerciseSpecialists:true});
+const offer = new Error('First affordable specialist');
+pilot.session.buySpecialist=()=>{throw offer};
+assert.throws(()=>pilot.run(365),e=>e===offer);
+save('08 A second command',pilot.session);
 writeFileSync(path.join(out,'Practice guide.txt'),[
   'Back up your current career with Download first. Import replaces your browser save.',
   'Open Play TallySpace.html, choose Import and select one of the Practice saves.',
@@ -62,6 +70,7 @@ writeFileSync(path.join(out,'Practice guide.txt'),[
   '06   Back at Slag Hook, deliver the report for the outstanding payment.',
   '07   Regions > Cluster atlas > Treaties. Open Last convoy and follow the raider to its profile.',
   '',
+  '08   Shipyard > Used ships > Old Courage > Hire a specialist watch > Mining. Try a different watch on the same hull.',
   'These examples use Test Captain. The frontier scenarios start with a prepared ship and chart.',
   '07 advances only the public ledger. Use a new career for actual progression.'
 ].join('\r\n'));

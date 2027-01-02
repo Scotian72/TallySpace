@@ -1,3 +1,4 @@
+import { specialistPlans, buySpecialist } from './SpecialistExpansion.js';
 import {supportsPoweredEquipment as habitatPower} from './ShipPower.js';
 import {restoreOutfit} from './Provisioning.js';
 import { validColours } from '../data/shipColours.js';
@@ -1697,6 +1698,8 @@ export default class GameSession {
 
   // Fleet (ships run by hired captains).
   quoteFleetShip(args) { return Fleet.quoteFleetShip(this, args); }
+  specialistPlans(role) { return specialistPlans(this, role); }
+  buySpecialist(token) { return buySpecialist(this, token); }
   buyUsedForFleet(id, financed = true) { return Fleet.buyUsedForFleet(this, id, financed); }
   getFleetDeliveryQuote() { return Fleet.getFleetDeliveryQuote(this); }
   takeDeliveryToFleet(financed = true) { return Fleet.takeDeliveryToFleet(this, financed); }

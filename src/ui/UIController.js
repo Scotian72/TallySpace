@@ -106,6 +106,7 @@ import { policies,populationReview,weeklyReview } from '../engine/CivicLife.js';
 import { componentFit, hullTier, HULL_LAYOUTS, HULL_TIERS } from '../data/hullTiers.js';
 import { BOARDING_ARMOUR, BOARDING_MODES, SURGE_CELL } from '../data/boardingGear.js';
 import { capitalPanel, charterPanel, specialistMarket } from './CapitalPanel.js';
+import { specialistPanel } from './SpecialistPanel.js';
 import { fleetAcquisition, usedWatch, yardComparison } from '../engine/YardComparison.js';
 import { assignmentCrew } from '../engine/AssignmentCrew.js';
 import { watches } from '../engine/FleetUtilization.js';
@@ -4659,6 +4660,7 @@ export default class UIController {
     }
 
     // Used market.
+    const specialists = atYard ? s.specialistPlans() : [];
     const listings = s.getShipMarket().map((l) => {
       const cls = SHIP_CLASSES[l.classId];
       const stats = designStats(cls.design);
@@ -4672,13 +4674,14 @@ export default class UIController {
         <p>${esc(cls.blurb)}</p>
         ${l.quirks.length ? `<div class="tags">${l.quirks.map((qk) => `<span class="tag">${esc(qk)}</span>`).join('')}</div>` : ''}
         ${this.statLine(stats, cls.design)}
-        <p class="${watch.cashLeft<0 || watch.missing ? 'warning' : 'subtext'}">Fleet purchase · ${money(watch.pay)}/day estimated payroll · ${watch.missing ? watch.missing+' named berths still vacant' : 'local roster available'}<br>
+        <p class="${watch.cashLeft<0 || watch.missing ? 'warning' : 'subtext'}">Manual crew plan · ${money(watch.pay)}/day estimated payroll · ${watch.missing ? watch.missing+' named berths still vacant' : 'local roster available'}<br>
         ${money(watch.cashLeft)} left after cash purchase, known bills, signing and ${watch.days} days at berth. Vacancies use estimated pay. Excludes charter, repairs and voyages.</p>
         <details><summary>8 weeks without work · ${watch.stress.warning??(watch.stress.cash<0?'Cash shortfall':'Cash purchase covered')}</summary>
         <p>After reserves · cash purchase <b>${money(watch.stress.cash)}</b> · financed <b>${money(watch.stress.financed)}</b> if approved.</p>
         <p>Existing bills ${money(watch.stress.existing)} including current loan payments. Financing replaces those payments. Allow ${money(watch.stress.signing)} for signing, ${money(watch.stress.charter)} for the charter and ${money(watch.stress.claims)} back pay.</p>
         <p>Set aside ${money(watch.stress.contingency)} for wear and ${money(watch.stress.service)} for first service after two years. Aim for ${money(watch.stress.daily)}/day to cover this ship’s payroll, berth and service before fuel, repairs and debt.</p>
         <small>${watch.stress.short} ships short of crew · ${watch.stress.losing} lost money in both 30-day periods.</small></details>
+        ${clearance ? '' : specialistPanel(specialists.filter(p=>p.listing===l.id),esc)}
         ${clearance ? `<p class="warning">${esc(clearance)}</p>` : this.dealHtml(q, { action: 'buy-ship', arg: l.id }) +
           this.fleetDealHtml(s.quoteFleetShip({ price: l.price }), { action: 'fleet-buy', arg: l.id })}
       </li>`;
@@ -6076,7 +6079,9 @@ export default class UIController {
         <div><span>This quarter</span><strong class="${quarter >= 0 ? 'good' : 'bad'}">${signed(quarter)}</strong></div>
         <div><span>Since joining</span><strong class="${life >= 0 ? 'good' : 'bad'}">${signed(life)}</strong></div>
         <div><span>Worth at a yard</span><strong>${money(sale.value)}</strong></div>
+        ${e.totals.initialOutlay ? `<div class="spx-return"><span>After hull &amp; first fitting</span><strong class="${life>=e.totals.initialOutlay?'good':'bad'}">${signed(life-e.totals.initialOutlay)}</strong></div>`:''}
       </div>
+      ${e.totals.initialOutlay ? `<p class="subtext">Receipts ${money(e.totals.income)} less ship costs ${money(e.totals.costs)} including signing, then ${money(e.totals.initialOutlay)} for the hull and first fitting. Excludes later refits and resale value.</p>`:''}
       <div class="fleet-systems">${vital.map((k) => `<div><span>${esc(COMPARTMENT_LABELS[k] ?? titleCase(k))}</span>${bar(ship.compartments[k], { color: conditionColor(ship.compartments[k]) })}<b>${ship.compartments[k]}%</b></div>`).join('')}</div>
 
       ${compact?'':installedView(ship)}

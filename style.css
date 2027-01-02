@@ -3109,3 +3109,21 @@ button.ops-row:hover {border-color:var(--accent)}
 
 .arrival-note{background:#10283b;padding:6px 15px;margin:10px 0}
 .arrival-note .seal{width:32px}
+
+/* Used hulls · compact crew manifests */
+.spx{margin:12px 0;padding:10px;border:1px solid #3b686f;border-left:4px solid #6fe0ce;background:#0a1926;color:#dbe6ef;font-size:15px;line-height:1.45;overflow-wrap:anywhere}
+.spx summary{cursor:pointer;color:#97efda;padding:7px 0;font-weight:700}
+.spx summary span{display:block;color:#ffc977;font:700 15px/1.5 Consolas,monospace}
+.spx .spx-role{border-top:1px solid #355264;padding:4px 0}
+.spx .spx-role summary span{display:inline-block;margin-left:5px}
+.spx-line{display:flex;gap:10px;align-items:center}
+.spx-line>div{min-width:0;flex:1}
+.spx .ship-id{margin:0;flex:0 0 80px}
+.spx .ship-id span{display:block;background:url("assets/Operators310.png") 0 0/300% 200%;aspect-ratio:1;image-rendering:pixelated}
+.spx .ship-id figcaption{font:12px/1.25 Consolas,monospace;color:#afcbd6;text-align:center}
+.spx ol{padding-left:20px}
+.spx li{margin-bottom:6px}
+.spx dl{display:grid;grid-template-columns:1fr auto;gap:3px 6px;padding:8px 0;border-block:1px solid #355264}
+.spx dd{margin:0;text-align:right;color:#97efda;font:700 15px/1.45 Consolas,monospace}
+.spx .warning{color:#ffa58f}
+.spx button{margin:2px 0 8px;min-height:44px;width:100%;white-space:normal}
