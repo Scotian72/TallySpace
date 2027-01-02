@@ -73,6 +73,18 @@ export function creditTransfer(s,id,fee) {
   op.firm.flow+=fee;
 }
 
+// The public registry is a receipt history. Post each award once to the
+// operating book that also pays maintenance and finances expansion.
+export function publicAward(s,id,gross,direct){
+  const r=s.firmBooks[id],net=gross-direct;
+  if(!r||![gross,direct,net].every(n=>Number.isSafeInteger(n)&&n>=0))return false;
+  if(laneOf(s,id))creditTransfer(s,id,net);
+  else r.cash+=net;
+  r.sales+=gross;
+  r.overhead+=direct;
+  return true;
+}
+
 function postCaptainCost(s, id, amount) {
   const op = laneOf(s, id);
   if (op) {

@@ -2,6 +2,7 @@
 // Run from the repo root. No network, server, external dependencies or eval.
 import fs from 'node:fs';
 import path from 'node:path';
+import { flagBook } from './flag-book.mjs';
 import { fieldGuide } from './field-guide.mjs';
 import { GAME_VERSION } from '../src/constants.js';
 
@@ -35,6 +36,7 @@ const html = template.replace(css,() => '<style>\n'+sheet+'\n</style>')
 fs.mkdirSync(out,{recursive:true});
 fs.writeFileSync(path.join(out,'Play TallySpace.html'),html);
 fs.writeFileSync(path.join(out,'Flight manual.html'),fieldGuide());
+fs.writeFileSync(path.join(out,'Flag book.html'),flagBook());
 fs.writeFileSync(path.join(out,'Cluster-Lore.html'),read('docs/Cluster-Lore.html'));
 fs.writeFileSync(path.join(out,'Read me.txt'),[
   'TallySpace '+GAME_VERSION+' | Offline playtest','',
@@ -42,13 +44,15 @@ fs.writeFileSync(path.join(out,'Read me.txt'),[
   'Open Flight manual.html to browse the ships, equipment and illustrated controls without a save.',
   'Bridge > Cockpit or Bridge. Tap a name to talk. Use arrows and Enter while the deck has focus.',
   'Console or Quarters holds delivered messages. Hail a captain and allow time for the reply.',
-  'Use Compare ways to save her to check Kittiwake funding and repair time.',
+  'Use Compare ways to save her to check funding and repair time. Choose a name when you assume command.',
+  'Open Regions > Cluster atlas. Select your port flag for local trade. Eight units earn toll relief.',
+  'Flag book.html shows the public flags, leaders, dock designs and company marks. It works offline.',
   'You can play offline. Autosaves belong to your browser and may depend on the file location.',
   'Use Download to keep your own save. Copy that save to the memory stick, then use Import on the next computer.',
   'Back up any existing career before importing or starting a new one.','',
   'On a narrow screen, open Menu & saves, then scroll to the top for Download and Import.', '',
   'Cluster-Lore.html includes species portraits and optional lore questions. Save answers separately from your game.',
-  'Try a Normal Derelict start. Pick portraits for both founders. Inspect the numbered repairs on the Kittiwake.',
+  'Try a Normal Derelict start. Pick portraits for both founders. Inspect the numbered repairs on the abandoned cruiser.',
   'Contracts > Ready to fly compares all desks. Try Civilian only and rank by cash if the job fails.',
   'Crew > The Forge lets you underbid a rival ship, subcontract its captain or leave it to take the job.',
   'Crew > Ownership & succession previews settlements. Check wages, crew choices and the next payment before signing.',

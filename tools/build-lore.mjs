@@ -44,6 +44,18 @@ const groups = [
   ['What happens if a specialist frame loses power?','Utility mode','Stranded pilot','Emergency battery'],
   ['Can a pilot go to work outside their frame?','Anywhere safe','Only on Mubb decks','No'],
   ['A Mubb custom we should show on the Bridge?']
+ ]],
+ ['Political register',[
+  ['Confirm Arlevak, Brador and Kelorn Inc. as the three Human charters?','Yes','Revise'],
+  ['Keep Snphl Exchange as the merchants’ name?','Yes','Revise'],
+  ['Do Xeyvo and Vyxe still seat a queen from every colony?','Both','Xeyvo only','Neither'],
+  ['Keep Goha’ta, Eghawl and Pratep Order for the Brai’le?','Yes','Revise'],
+  ['Does Lanhk publish charts for free after a delay?','Yes','No'],
+  ['Should Galan allow foreign ships to land?','Orbit only','With a permit','Open'],
+  ['What does the Imperial Tendu synod forbid outsiders from measuring?'],
+  ['Can a foreign engineer join the Astral Warrior Empire’s frame guilds?','Yes','No','By invitation'],
+  ['Which pairing should have the strongest defence treaty?'],
+  ['Which government flag or leader would you change first?']
  ]]
 ];
 const portrait=(species,frame='utility',showPilot=false,size=144)=>avatar({
@@ -78,9 +90,9 @@ details{border-top:1px solid #42617b;padding:16px 0}summary{cursor:pointer;color
 #status{padding:10px 0;min-height:42px;color:#ffc676}.actions{position:sticky;bottom:0;border-top:1px solid #336580}#frames{margin-top:14px}#frames figure{background:none;padding:8px;border:0}#frames figure svg{width:96px}
 @media(max-width:720px){section,form{padding:12px}.grid{grid-template-columns:1fr}article{display:flex;align-items:center;text-align:left;gap:14px}article svg{width:96px;margin:0;flex-shrink:0}h1,h2{font-size:26px}figure{padding:6px}figure p{font-size:14px}nav{padding:8px}#frames{grid-template-columns:repeat(2,1fr)}nav a,button,.load{padding:11px 8px;font-size:15px}}
 </style>
-<nav><b>TALLYSPACE / 3.9</b><a href="#mubb">Mubb</a><a href="#questions">Answer questions ↓</a></nav>
-<section id="lineup"><header>CREW RECORDS &nbsp; / &nbsp; TALLYSPACE 3.9</header><h1>Peoples of the cluster</h1><div class="grid">${lineup}</div></section>
-<section id="skills"><header>FOUNDERS &amp; CREW &nbsp; / &nbsp; 3.9.2</header><h2>20% per species</h2>
+<nav><b>TALLYSPACE / 3.10</b><a href="#mubb">Mubb</a><a href="#questions">Answer questions ↓</a></nav>
+<section id="lineup"><header>CREW RECORDS &nbsp; / &nbsp; TALLYSPACE 3.10</header><h1>Peoples of the cluster</h1><div class="grid">${lineup}</div></section>
+<section id="skills"><header>FOUNDERS &amp; CREW &nbsp; / &nbsp; 3.10</header><h2>20% per species</h2>
 <p>Each background has the same total. Human cross-training adds 5% to course effort outside a personal talent. Equipment and experience are separate.</p>
 ${Object.entries(communities).map(([id,c])=>`<p><b>${peoples[id].name}</b><br>${bonusText(c.bonus)}</p>`).join('')}</section>
 <section id="mubb"><header>ENGINEERING &nbsp; / &nbsp; MUBB</header><h2>Pimi Rook • Two views, one engineer</h2>

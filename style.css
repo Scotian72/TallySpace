@@ -3048,11 +3048,11 @@ button.ops-row:hover {border-color:var(--accent)}
 .atlas-lanes{fill:none;stroke:#588194;stroke-width:2}
 .atlas-lanes .route-lit{stroke:#ffbd5f;stroke-width:3}
 .atlas .atlas-node{transform:translate(-50%,-50%);position:absolute;display:flex;flex-direction:column;border:none;background:transparent;gap:4px;box-shadow:none;padding:0;color:#f2f7fc}
-.atlas-node span{background:#071423;white-space:nowrap;font:700 13px/18px Consolas,monospace;padding:0 4px;border-radius:2px}
-.atlas-node i{font-size:1.4rem;background:#071423}
-.atlas-node .seal{width:36px;height:36px;border:1px solid #91b7ca;box-shadow:0 0 0 3px #081728}
+.atlas .atlas-node span{background:#071423;white-space:nowrap;font:700 13px/18px Consolas,monospace;padding:0 4px;border-radius:2px}
+.atlas .atlas-node i{font-size:1.4rem;background:#071423}
+.atlas .atlas-node .seal{width:36px;height:36px;border:1px solid #91b7ca;box-shadow:0 0 0 3px #081728}
 .atlas-node.your-node .seal{outline:2px dashed #79ffea;outline-offset:4px}
-.atlas-node[aria-pressed=true] span,.atlas-node:hover span{background:#ffcc73;color:#071423}
+.atlas .atlas-node[aria-pressed=true] span,.atlas .atlas-node:hover span{background:#ffcc73;color:#071423}
 .atlas-key b{color:#ffcc73}
 .atlas-focus,.atlas-company,.atlas-leader{background:var(--wash);padding:16px;gap:16px;align-items:flex-start;margin:14px 0}
 .atlas-focus>div,.atlas-company>div,.atlas-leader>div+div{flex:1 1 280px;min-width:0}
@@ -3088,3 +3088,15 @@ button.ops-row:hover {border-color:var(--accent)}
 .atlas-focus .pier-art{float:left;margin:0 12px 10px 0}
 @media(min-width:1000px){.atlas-scroll{max-height:none}}
 @media(max-width:640px){.drift310{width:100%;float:none;margin:0 0 10px}.pier-art{width:84px}.pier-mark .seal{width:28px}.deck-head{flex-wrap:wrap}}
+
+@media(max-width:640px){
+ .deck-head .pier-mark+div{flex:1 1 145px;min-width:0;overflow-wrap:anywhere}
+ .deck-head .pier-mark+div p{white-space:normal}
+ .deck-head .pier-mark button{min-width:0}
+ .atlas-deals summary{min-height:44px;padding:10px 2px}
+}
+
+.atlas .supply-stop{position:absolute;left:calc(50% + 14px);top:-6px;background:#ffd078;color:#081427;font:700 14px/21px Consolas,monospace;min-width:21px;border-radius:50%;box-shadow:0 0 0 2px #061521}
+.chart-imports,.supply-trace{margin:9px 0}
+.supply-trace{padding:10px;background:#11293b;color:#f8efd8;line-height:1.6}
+.supply-trace b{color:#ffce72;margin-right:8px}

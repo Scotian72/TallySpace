@@ -5,9 +5,9 @@ import {GOODS} from '../data/trade.js';
 import {peoples} from '../data/peoples.js';
 import {insignia,livery,portrait,orbital} from './Heraldry.js';
 import {formatTallies as gt} from '../currency.js';
-import {archive,local,firms,offer,reserves,sourcesFor} from '../engine/ClusterCouncil.js';
-import {peer,links,relation,routes,jurisdiction} from '../engine/Treaties.js';
-import {gateOnChart,gateToll,tollFor} from '../engine/Regions.js';
+import {wreckQuote,patrolQuote,archive,local,firms,offer,reserves,sourcesFor} from '../engine/ClusterCouncil.js';
+import {guardPlan,peer,links,relation,routes,jurisdiction} from '../engine/Treaties.js';
+import {gateOnChart,gateToll,tollFor,gateBlocker} from '../engine/Regions.js';
 import {chartKnown} from '../engine/Contacts.js';
 import {companyAccounts} from '../engine/CompanyEconomy.js';
 
@@ -30,27 +30,41 @@ const grid=[
 const positions=Object.fromEntries(grid.map(([id,x,y])=>[id,[x,y]]));
 const here=s=>ports[s.ship.location].region;
 function mapView(s,key){
- const isKnown=id=>chartKnown(s,id),at=here(s),sel=positions[key]&&isKnown(key)?key:at;
+ const [region,source]=String(key||'').split(':');
+ const isKnown=id=>chartKnown(s,id),at=here(s),sel=Object.hasOwn(positions,region)&&isKnown(region)?region:at;
  const visible=grid.filter(([id])=>isKnown(id));
  const gov=states[authority[sel]];
  const lanes=GATES.filter(g=>gateOnChart(s,g)&&[g.a,g.b].every(p=>isKnown(ports[p].region)));
+ const inbound=gov&&local(s)===gov?s.atlas.flights.find(f=>f.to===gov.id):null;
+ const paths=gov?sourcesFor[gov.id]:[];
+ const traced=paths.find(r=>r.from===source);
+ const stops=(traced?.stops??[]).map(p=>ports[p].region).filter((id,i,list)=>!i||list[i-1]!==id);
+ const onRoute=(a,b)=>traced?.stops.some((p,i,route)=>p===a&&route[i+1]===b);
+ const showRoute=paths.length?'<div class="atlas-tools chart-imports"><strong>'+esc(gov.name)+' · '+GOODS[gov.need].short.toLowerCase()+' imports</strong>'+
+  paths.map(r=>pick('map',sel+':'+r.from,'From '+states[r.from].name+' · '+r.days+'d',traced===r)).join('')+
+  (traced?pick('map',sel,'Clear trace'):'')+
+  (inbound?'<small>'+inbound.units+' inbound from '+states[inbound.from].name+' · due day '+inbound.arrive+'</small>':'')+'</div>':'';
+ const itinerary=traced?'<div class="supply-trace"><b>Capital supply route</b> '+stops.map((id,i)=>(i+1)+'. '+(isKnown(id)?esc(REGIONS[id].short):'Unconfirmed')).join(' → ')+
+   '<small> · Includes two days for cargo handling. '+(inbound?.from===source?'Current consignment.':'Published route only.')+'</small></div>':'';
  const lines=lanes.map(g=>{
    const a=ports[g.a].region,b=ports[g.b].region,[x,y]=positions[a],[u,v]=positions[b];
-   const lit=a===sel||b===sel;
+   const lit=traced?(onRoute(g.a,g.b)||onRoute(g.b,g.a)):a===sel||b===sel;
    return `<path class="${lit?'route-lit':''}" d="M${x} ${y} Q${(x+u)/2} ${(v+y)/2+(x>u?28:-28)} ${u} ${v}" ${g.survey?'stroke-dasharray="5 6"':''}/>`;
  }).join('');
  const nodes=visible.map(([id,x,y])=>{
    const g=states[authority[id]],name=REGIONS[id].name.replace(/^The /,'');
-   return `<button type="button" data-action="atlas" data-arg="map|${id}" data-node="${id}" aria-label="${esc(name)} · ${g?.name??'Frontier'}" style="left:${x/11.7}%;top:${y/7.05}%" aria-pressed="${id===sel}" class="atlas-node ${id===at?'your-node':''}">${g?insignia(g):'<i>◇</i>'}<span>${esc(name)}</span></button>`;
+   return `<button type="button" data-action="atlas" data-arg="map|${id}" data-node="${id}" aria-label="${esc(name)} · ${g?.name??'Frontier'}" style="left:${x/11.7}%;top:${y/7.05}%" aria-pressed="${id===sel}" class="atlas-node ${id===at?'your-node':''}">${g?insignia(g):'<i>◇</i>'}<span>${esc(name)}</span>${stops.includes(id)?`<b class="supply-stop">${stops.indexOf(id)+1}</b>`:''}</button>`;
  }).join('');
  const detail=lanes.flatMap(g=>[[g.a,g.b],[g.b,g.a]].filter(([p])=>ports[p].region===sel).map(([p,q])=>
-  `<div class="atlas-leg">${portButton(p)} → ${portButton(q)} <small>${g.days}d · ${gt(tollFor(s,p,q))} · ${REGIONS[ports[q].region].short}</small></div>`)).join('');
+  `<div class="atlas-leg">${portButton(p)} → ${portButton(q)} <small>${g.days}d · ${gt(tollFor(s,p,q))} · ${REGIONS[ports[q].region].short}</small><small>${esc(gateBlocker(s,p,q)||'Gate clearance in order.')}</small></div>`)).join('');
  return `<div class="atlas-tools"><label>Find a region <select data-action="atlas">${visible.map(([id])=>'<option value="map|'+id+'" '+(id===sel?'selected':'')+'>'+esc(REGIONS[id].name)+'</option>').join('')}</select></label>${pick('map',at,'Locate ship')}<small>${visible.length} charted regions · ${lanes.length} known gates</small></div>
+ ${showRoute}${itinerary}
  <div class="atlas-scroll" tabindex="0" aria-label="Pan the political chart"><div class="atlas-space">
  <svg viewBox="0 0 1170 705" aria-hidden="true"><g>${visible.map(([id,x,y])=>'<circle cx="'+x+'" cy="'+y+'" r="47" opacity=".11" fill="'+(states[authority[id]]?.trim??'#89d4d6')+'"/>').join('')}</g><g class="atlas-lanes">${lines}</g></svg>${nodes}</div></div>
- <div class="atlas-key"><span>◉ Ship’s last port</span> <b>━ Selected links</b> <span>┄ Filed survey</span><span>◇ Frontier</span> · Unfiled routes hidden</div>
+ <div class="atlas-key"><span>◉ Ship’s last port</span> <b>━ ${traced?'Supply route':'Selected links'}</b> <span>┄ Filed survey</span><span>◇ Frontier</span> · Unfiled routes hidden</div>
  <div class="atlas-focus"><div>${gov?orbital(gov):''}<small>${gov?.name??'Independent frontier'} / ${gov?peoples[gov.species].name:'Survey chart'}</small><h3>${esc(REGIONS[sel].name)}</h3>
- ${gov?pick('governments',gov.id,insignia(gov,true)+'Meet '+gov.leader):''}
+ ${gov?pick('governments',gov.id,insignia(gov,true)+'View '+gov.leader):''}
+ ${gov?pick('treaties',gov.id,'Customs desk'):''}
  <p>${systemsIn(sel).map(p=>portButton(p.id)).join(' · ')}</p></div><div><h4>Gate departures · current hull</h4>${detail||'No published crossing.'}<small>Choose a port to plot a course on the Bridge. Regional colours show sovereignty. A different operator may run the dock.</small></div></div>`;
 }
 function ministers(s,key){
@@ -60,10 +74,10 @@ function ministers(s,key){
    const {issue,treaty,need}=relation(g.id,r.id);
    return `<div class="atlas-pair">${pick('governments',r.id,insignia(r)+r.name)}<span>${[issue,treaty?.name,need?'Source of '+GOODS[need].short.toLowerCase():null].filter(Boolean).join(' · ')||'No declared agreement'}</span></div>`;
  }).join('');
- return `<div class="atlas-states">${list}</div>
- <div class="atlas-leader" style="--field:#${g.field.slice(1)}">${portrait(g)}
+ return `<div class="atlas-leader" style="--field:#${g.field.slice(1)}">${portrait(g)}
  <div>${insignia(g,true)}<small>${peoples[g.species].name} / ${g.rule}</small><h3>${g.name}</h3><strong>${g.leader} · ${g.capital}</strong>
  <p>${g.story}</p><div class="atlas-tools">${pick('treaties',g.id,'Trade & access')}${button('intel-profile','species|'+g.species,'Species profile')}</div></div></div>
+ <div class="atlas-states">${list}</div>
  <h4>Regional charters</h4><div class="atlas-tools">${g.regions.map(id=>chartKnown(s,id)?pick('map',id,REGIONS[id].name):'<small>Contact required</small>').join('')}</div>
  <h4>Foreign affairs · declared interests</h4><div class="atlas-facts">${facts}</div>`;
 }
@@ -75,6 +89,20 @@ function companies(s,key){
  <div>${account?'Corporate cash '+gt(account.cash)+' · '+account.units+' units · '+esc(account.decision):m.home?'Visit its jurisdiction for current accounts.':m.sector==='Piracy'?'Unregistered raiding group. Receipts estimate stolen cargo at base value.':'Independent contractor. Only public work is recorded.'}
  <p>${near?w.runs+' public operations · '+gt(w.paid)+' gross · '+gt(w.cost)+' direct costs':'Remote operating figures unavailable.'}</p></div></div>
  ${industries.map(k=>'<h4>'+k+'</h4><div class="atlas-firms">'+firms.filter(f=>f.sector===k).map(f=>pick('companies',f.id,livery(f)+'<span>'+esc(f.name)+'<small>'+f.cohort+'</small></span>',f===m)).join('')+'</div>').join('')}`;
+}
+function guardOffer(s,t,d){
+ if(d.until<=s.day)return '';
+ const {bid,block}=patrolQuote(s,t.id);
+ const base=gateToll(s.ship);
+ const normal=Math.round(base*(100-t.cut)/100);
+ const covered=Math.round(base*(100-t.cut-guardPlan.cut)/100);
+ const trips=Math.ceil(guardPlan.cost/(normal-covered));
+ const note='<p>Public convoy raid risk falls from 17% unguarded to 4% guarded. Private ships still need their own escorts. Suspensions override discounts.</p>';
+ if(d.cover>s.day)return '<p>Patrol until day '+d.cover+' · '+(t.cut+guardPlan.cut)+'% total relief. '+d.escorted+' escorted loads to date.</p>'+note;
+ if(block)return '<p>'+block+'</p>';
+ return '<details><summary>Sponsor a patrol · '+gt(guardPlan.cost)+'</summary>'+note+
+   '<p>For '+guardPlan.days+' days your toll drops from '+gt(normal)+' to '+gt(covered)+' on this hull. Recover the fee after '+trips+' crossings.</p>'+
+   button('treaty-patrol',t.id,'Hire '+esc(bid.m.name)+' · '+gt(guardPlan.cost))+'</details>';
 }
 function treaties(s,key){
  const mine=local(s),g=states[key]??mine??governments[0],near=mine===g,a=s.atlas.offices[g.id];
@@ -88,21 +116,31 @@ function treaties(s,key){
    <p>${trade||'Contact required for chart'}</p>
    ${d.until>s.day?'<strong>Certificate to day '+d.until+'</strong>':''}
    ${q?`<p>${d.hold>s.day?'Suspended to day '+d.hold:'Trust '+d.trust+'/100'} · ${d.progress}/8 supplied · ${d.moved} units carried · ${d.raided} seized on final leg</p>
-   ${q.block?'<small>'+q.block+'</small>':button('treaty-supply',t.id,'Deliver '+q.qty+' '+good+' · '+gt(q.total),'class="btn-primary"')}`:''}
+   ${q.block?'<small>'+q.block+'</small>':'<p>Cargo cost '+gt(q.basis)+' · '+gt(q.margin)+' margin before travel</p>'+button('treaty-supply',t.id,'Deliver '+q.qty+' '+good+' · '+gt(q.total),'class="btn-primary"')}
+   ${guardOffer(s,t,d)}`:''}
    ${pick('treaties',other.id,'Other desk →')}</article>`;
  }).join('');
  return heads+`<h3>${g.name} · ${near?'local reserve':'published terms'}</h3>
  <p>Exports ${GOODS[g.output].short.toLowerCase()} · takes ${good.toLowerCase()}. ${near?'Day '+s.day+' · '+a.store+' on hand · '+(reserves(s,g.id)-a.store)+' inbound · '+gt(a.cash)+' available. '+a.rationed+' rounds rationed.':'Dock in this territory for stock, funding and current suspensions.'}</p>
  ${near?'<p>Deliver up to eight units from your hold. Eight units in total earn 180 days of toll relief in both directions on the listed gates. Your transit licence and local clearances still apply. An unfunded agreement can suspend relief.</p>'+button('goto-tab','market','Open market')+
- '<details><summary>Follow the supply chain</summary><p>Public service income '+gt(a.income)+' · spending '+gt(a.spent)+' · opening budget 52,000 GT. Reserve target 24. Each 28 days the office consumes 5–9 units. Shortages increase the offer.</p>'+sourcesFor[g.id].map(r=>'<p>'+states[r.from].name+' → '+r.legs.map(l=>l.name).join(' → ')+' · '+r.days+' days<br><small>'+r.stops.map(p=>chartKnown(s,ports[p].region)?esc(ports[p].short):'Unconfirmed').join(' › ')+'</small></p>').join('')+'</details>':''}
+ '<details><summary>Follow the supply chain</summary><p>Revenue including exports '+gt(a.income)+' · spending '+gt(a.spent)+' · opening budget 52,000 GT. Reserve target 24. Below 18,000 GT the office defers projects. Below 6,000 it stops hiring guards. Emergency purchases cost triple base plus 70 GT per unit. Each 28 days the office consumes 5–9 units. Shortages increase the offer.</p>'+sourcesFor[g.id].map(r=>'<p>'+states[r.from].name+' → '+r.legs.map(l=>l.name).join(' → ')+' · '+r.days+' days<br><small>'+r.stops.map(p=>chartKnown(s,ports[p].region)?esc(ports[p].short):'Unconfirmed').join(' › ')+'</small></p>').join('')+'</details>':''}
  <div class="atlas-deals">${routesHere}</div>`;
+}
+function wreckView(s,r){
+ if(!r.trail)return '';
+ const title='<p>Silent convoy · a Whalom evacuation ship off '+esc(ports[r.port].short)+'.</p>';
+ if(r.wreck)return title+(r.wreck.outcome==='cut'?'Manifest secured · '+r.wreck.units+' salvage':'Array damaged · signal lost. The original survey can still be sold.');
+ if(r.sale)return title+'Search rights transferred.';
+ const q=wreckQuote(s,r.key);
+ return title+'<p>Search once before sale for a more valuable manifest and up to 12 salvage. A failed search damages sensors by 12 points.</p>'+
+   (q.block?esc(q.block):'<p>'+esc(q.lead)+' · '+q.risk+'% risk</p>'+button('search-evacuation',r.key,'Search · 1 day · '+q.fuel+' fuel'));
 }
 function research(s){
  const rows=Object.keys(s.bodySurveys).map(key=>archive(s,key)).sort((a,b)=>Number(!!a.sale)-Number(!!b.sale)||a.age-b.age);
  return `<h3>Survey exchange</h3><p>Survey a planet, moon or belt on the system chart. Analysis takes 10 days, or 21 on the frontier. Early findings command higher prices. Lanhk, Imperial and Rha desks pay 20% more. Choose one licence per report.</p>
  <p>Public release adds two trust points with the buyer’s treaty partners. Exclusive rights pay a 70% premium. You retain your navigational record.</p>
  ${button('goto-tab','bridge','Open Bridge')}<div class="atlas-deals">${rows.map(r=>`<article><small>${r.age} DAYS OLD</small><h4>${esc(r.title)}</h4>
- ${r.trail?'<p>Silent convoy · a Whalom evacuation hull. Its passenger deck was stripped before the last burn.</p>':''}
+ ${wreckView(s,r)}
  ${r.sale?'Day '+r.sale.day+' · '+states[r.sale.buyer].name+' · '+r.sale.mode+' · '+gt(r.sale.value):r.blocked?r.blocked+(r.release>s.day?' Ready day '+r.release:''):r.buyer.name+'<br>'+button('sell-survey-open',r.key,'Public · '+gt(r.price))+button('sell-survey-sealed',r.key,'Exclusive · '+gt(r.premium))}</article>`).join('')||'<p>No orbital reports yet.</p>'}</div>`;
 }
 export function atlas(s,tab='map',key=''){

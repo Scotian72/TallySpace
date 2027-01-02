@@ -25471,6 +25471,115 @@ test('ATL8 recovery honours the first registration, including a blank or custom 
   s.ship.name='Legacy name';assert.equal(roundTrip(s).ship.name,'Legacy name');
 });
 
+test('ATL9 public awards post the same margin once in every lane and workshop book across a reload',async()=>{
+  const {tick,firms}=await import('../src/engine/ClusterCouncil.js');
+  const s=newDerelictGame(),local=firms.filter(m=>m.home);
+  const cash=m=>Firms.companyAccounts(s,m.id).cash;
+  const before=local.map(cash);
+  s.day=29;tick(s);
+  assert.ok(local.some(m=>s.atlas.work[m.id].runs&&COMPANY_CARRIERS[m.id]));
+  assert.ok(local.some(m=>s.atlas.work[m.id].runs&&!COMPANY_CARRIERS[m.id]));
+  local.forEach((m,i)=>{
+    const w=s.atlas.work[m.id];
+    assert.equal(cash(m),before[i]+w.paid-w.cost,m.name);
+  });
+  const g=roundTrip(s);tick(g);
+  assert.deepEqual(s.atlas,g.atlas);
+  for(const m of local)assert.equal(Firms.companyAccounts(g,m.id).cash,cash(m));
+});
+test('ATL10 a sponsor prepays one actual escort, saves on its corridor, loses discounts in a dispute and on expiry',async()=>{
+  const {patrolQuote}=await import('../src/engine/ClusterCouncil.js');
+  const {relief}=await import('../src/engine/Treaties.js');
+  const s=newDerelictGame(),id='ark-brador',a='kejik-gate',b='lantern-gate';
+  assert.ok(!s.sponsorPatrol(id).ok);
+  s.buyGoods('food',8);s.supplyTreaty(id);
+  const cash=s.company.cash,{bid}=patrolQuote(s,id);
+  assert.ok(s.sponsorPatrol(id).ok);assert.ok(!s.sponsorPatrol(id).ok);
+  assert.equal(s.company.cash,cash-240);
+  assert.equal(s.atlas.work[bid.m.id].paid,240);
+  const g=roundTrip(s);
+  assert.equal(relief(g,a,b),35);
+  g.atlas.deals[id].hold=5;assert.equal(relief(g,b,a),0);
+  g.day=5;assert.equal(relief(g,b,a),35);
+  g.day=85;assert.equal(relief(g,b,a),20);
+  g.day=99;assert.ok(!g.sponsorPatrol(id).ok);
+});
+test('ATL11 a protected route affects public losses for the same convoy draws',async()=>{
+  const {tick}=await import('../src/engine/ClusterCouncil.js');
+  function scenario(cover){
+    const s=newDerelictGame();
+    let loss=0;
+    for(let i=1;i<=80;i++){
+      const d=s.atlas.deals['ark-brador'];
+      s.day=28*i+1;d.cover=cover?s.day+84:0;d.until=s.day+180;
+      tick(s);
+      loss=s.atlas.offices.ark.loss;
+    }
+    return {loss,escorts:s.atlas.deals['ark-brador'].escorted};
+  }
+  const guard=scenario(true),plain=scenario(false);
+  assert.ok(guard.escorts>plain.escorts&&guard.loss<plain.loss,JSON.stringify({guard,plain}));
+});
+test('ATL12 survey crews can authenticate or lose a Whalom manifest. A search spends time and cannot be replayed',async()=>{
+  const {archive,wreckQuote}=await import('../src/engine/ClusterCouncil.js');
+  for(const [seed,success] of [[1240,true],[1249,false]]){
+    let s=newTerritoryGame({territory:'cinder-veil',seed});
+    const key='veil-pivot|moon';
+    assert.ok(s.territoryAction('pack').ok&&s.territoryAction('reserve').ok);
+    assert.ok(s.travel('veil-pivot').ok);play(s,s.ship.travelPlan.daysRemaining);
+    assert.ok(s.surveyBody('crew','veil-pivot','moon').ok);
+    play(s,1);
+    assert.ok(archive(s,key).trail);
+    const start=s.day,sen=s.ship.compartments.sensors,fuel=s.ship.fuel;
+    s.ship.fuel=1;assert.ok(!s.inspectEvacuation(key).ok);s.ship.fuel=fuel;
+    const q=wreckQuote(s,key);assert.ok(!q.block,q.block);
+    assert.ok(s.inspectEvacuation(key).ok);assert.equal(s.day,start+1);
+    assert.equal(s.ship.fuel,fuel-q.fuel);
+    const w=s.atlas.wrecks[key];assert.equal(w.outcome,success?'cut':'lost');
+    assert.equal(s.ship.compartments.sensors,sen-(success?0:12));
+    assert.equal(s.market.hold.salvage?.qty??0,w.units);
+    const g=roundTrip(s);assert.deepEqual(g.atlas.wrecks[key],w);
+    assert.ok(!g.inspectEvacuation(key).ok);
+  }
+});
+test('ATL13 a cash-starved office defers projects, collects civilian income and regains purchasing power',async()=>{
+ const {tick,problems}=await import('../src/engine/ClusterCouncil.js');
+ const s=newDerelictGame(),a=s.atlas.offices.ark;
+ a.cash=0;a.spent=52000;a.store=0;
+ for(let d=2;d<365*2;d++){s.day=d;tick(s);assert.deepEqual(problems(s),[]);}
+ assert.ok(a.rationed&&a.bought&&a.cash>6000);
+});
+test('ATL14 a desk notice is in transit after suspension. The same crossing cannot be used again that round',async()=>{
+  const {tick}=await import('../src/engine/ClusterCouncil.js');
+  const {heard,processMail}=await import('../src/engine/Dispatches.js');
+  const g=newDerelictGame({tiered:true,pacing:'long'}),token='charter-ark-brador-hold';
+  g.buyGoods('food',8);g.supplyTreaty('ark-brador');
+  g.day=29;const d=g.atlas.deals['ark-brador'];d.trust=2;
+  for(const name of ['vyxe','galan'])g.atlas.offices[name].supply=0;
+  Object.assign(g.atlas.offices.ark,{store:0,cash:0,spent:52000});
+  tick(g);assert.equal(d.hold,85);assert.equal(d.missed,1);
+  assert.equal(heard(g,token),false);
+  const s=roundTrip(g);
+  assert.ok(s.comms.packets.some(p=>p.token===token&&p.from==='kejik-gate'));
+  s.day++;processMail(s);
+  assert.equal(heard(s,token),true);
+  assert.equal(s.comms.packets.some(p=>p.token===token),false);
+});
+test('ATL15 the chart traces actual import stops, marks in-flight loads and withholds remote arrivals',async()=>{
+  const {atlas}=await import('../src/ui/Atlas.js');
+  const {tick,sourcesFor}=await import('../src/engine/ClusterCouncil.js');
+  const {systemById}=await import('../src/data/systems.js');
+  const s=newDerelictGame();s.day=29;tick(s);
+  const flight=s.atlas.flights.find(f=>f.to==='ark');
+  const view=()=>atlas(s,'map','reach:'+flight.from);
+  assert.ok(view().includes('due day '+flight.arrive)&&view().includes('Current consignment'));
+  const line=sourcesFor.ark.find(r=>r.from===flight.from);
+  for(const port of line.stops){
+    if(systemById[port].region==='reach')continue;
+    assert.ok(view().includes('data-node="'+systemById[port].region+'"'));
+  }
+  s.ship.location='lantern-gate';assert.ok(!view().includes('Current consignment'));
+});
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });
 
 test('PH1 the lender needs a registered sighting, collectible collateral, and a finite budget', () => {

@@ -20,8 +20,9 @@ export function relation(a,b){
   const issue=disputes.find(([x,y])=>a===x&&b===y||b===x&&a===y)?.[2];
   return {treaty,issue,need:states[a].need===states[b].output?states[a].need:null};
 }
+export const guardPlan={cost:240,days:84,cut:15};
 export function relief(s,from,to){
   const t=crossings.get(from+'|'+to);
   const deal=s.atlas?.deals[t?.id];
-  return deal&&deal.until>s.day&&deal.hold<=s.day?t.cut:0;
+  return deal&&deal.until>s.day&&deal.hold<=s.day?t.cut+(deal.cover>s.day?guardPlan.cut:0):0;
 }

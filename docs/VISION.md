@@ -1,5 +1,7 @@
 # TallySpace: the long game
 
+The [v3.10.0 cluster](ATLAS-v3.10.0.md) gives trade corridors political consequences. Keep species, citizenship, port operators and employment separate. A player can serve a rival government, trade across a disputed border and decline an expedition. The recovered cruiser has no original name on record.
+
 *From one battered ship to a company, a spaceport, a yard, capital ships and, if the money and the moment are right, a colony of your own.*
 
 This document is the long-range plan. [ROADMAP.md](ROADMAP.md) tracks the next few versions; this one says where they are going and why. It is written to stay grounded: every system costs upkeep, takes time and distance, wears out, and needs people.

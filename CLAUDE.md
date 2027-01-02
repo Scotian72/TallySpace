@@ -4,6 +4,10 @@ Claude Code loads this file at the start of every session in this repository. It
 
 ---
 
+## Current handoff · v3.10.0
+
+Read [the atlas audit](docs/ATLAS-v3.10.0.md) before the earlier examples. The recovered hull has a missing plate and an erased core. Choose a name on recovery. Retain existing player names on load. Historical names below are obsolete for new careers. Keep sovereignty, port operators, species and firms distinct. The active political simulation lives in ClusterCouncil and Treaties. Run node tools/run-tests.mjs --suites=ATL and the full regressions after changes. Use node tools/build-lore.mjs before packaging a changed questionnaire. Keep personal data out of commits.
+
 ## 1. The owner and what they want
 
 - **Who:** a YA novelist and parent who builds apps for their son's sports teams and loves sports and space management sims. Their other big project is **TallyLax Box Lacrosse President**, a youth lacrosse manager.

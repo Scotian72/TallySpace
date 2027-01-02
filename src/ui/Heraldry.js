@@ -50,13 +50,21 @@ const fleet=[
  'M2 26V15A14 14 0 0 1 30 15V29L23 24 17 29 10 24Z M6 13 14 16 12 20H8Z M26 13 18 16 20 20H24Z',
  'M17 1 6 20H15L12 31 28 12H19Z'
 ];
-const cargo=['#a5cbff','#f8b676','#7de2d4','#ff9383','#e6d992','#daa0ed'];
+// One ink per house. Related hues identify its industry at fleet scale.
+const cargo=[
+ '#b1d6ff','#7fbcff','#8addee','#93aaff','#d1e6fa',
+ '#ffbe71','#ff8d57','#edcc99','#f78d69','#ffd393',
+ '#8ae1da','#7ee6b1','#6bcee7','#8ad3bc','#b8f0be',
+ '#ff8980','#ff6c64','#eda49a','#fc8d9b','#ffd1b6',
+ '#f1df96','#ffc94e','#d9c45b','#feebb2','#fae368',
+ '#e19be8','#baabed','#e3a8b7','#cb8aff','#d3c3ff'
+];
 export function insignia(g,flag=false){
   const w=flag?54:36,offset=flag?11:2;
   const stripe=flag?['M0 31H54V36H0Z','M0 0H6V36H0Z M48 0H54V36H48Z','','M0 0H7V36H0Z','M0 0 9 18 0 36Z M54 0 45 18 54 36Z'][g.index%5]:'';
   return `<svg aria-hidden="true" class="seal" viewBox="0 0 ${w} 36" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="${g.field}"/><path fill="${g.trim}" d="${stripe}"/><path transform="translate(${offset} ${flag&&g.index%5===0?0:2})" fill="${g.ink}" fill-rule="evenodd" d="${marks[g.index]}"/></svg>`;
 }
-export const livery=m=>`<svg aria-hidden="true" class="seal" viewBox="0 0 36 36" shape-rendering="crispEdges"><rect width="36" height="36" fill="#0b192b"/><path fill-rule="evenodd" fill="${cargo[Math.floor(m.index/5)]}" transform="translate(2 2)" d="${fleet[m.index]}"/></svg>`;
+export const livery=m=>`<svg aria-hidden="true" class="seal" viewBox="0 0 36 36" shape-rendering="crispEdges"><rect width="36" height="36" fill="#0b192b"/><path fill-rule="evenodd" fill="${cargo[m.index]}" transform="translate(2 2)" d="${fleet[m.index]}"/></svg>`;
 export const portrait=g=>`<div role="img" aria-label="${g.leader}" class="council-face" style="background-position:${g.index%5*25}% ${Math.floor(g.index/5)*50}%"></div>`;
 
 export function orbital(g){

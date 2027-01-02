@@ -4,7 +4,11 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.9.3)
+## 1. Where things stand (v3.10.0)
+
+[Cluster atlas](ATLAS-v3.10.0.md) adds governments, route-specific tolls and earned relief, funded public convoys, chart licences and a Whalom evacuation signal. Inspect imports on the political chart. The 15 governments share the existing port network with local operators. The opening cruiser has no surviving name.
+
+Next work should connect public contracts to physical private fleet capacity, give the eight new syndicates full operating books and test responses to prolonged cartel action. Treat territorial conquest and leadership succession as future work. Preserve personal access rules, rescue traffic and civilian passage during disputes.
 
 [Illustrated founders and contract preparation](BALANCE-v3.9.3.md) tracks 20 openings for eight species across three versions of the rules. Test a wider set of routes, especially emergency deliveries and prospecting, before changing species bonuses again.
 

@@ -20,7 +20,7 @@ for(let n=shard;n<pairs;n+=count){
     actor.species=species;
     actor.appearance=portraitIdentity({name:actor.name,species});
     snapshot.setupChoices.captainSpecies=species;
-    const bot=new AutoplayBot({snapshot,seed:seed+500000,style,workPolicy,exerciseAcademy:true});
+    const bot=new AutoplayBot({snapshot,seed:seed+500000,style,workPolicy,exerciseAcademy:true,exerciseAtlas:process.argv.includes('--atlas')});
     const s=bot.session, founder=s.company.crew.find(c=>c.isFounder);
     assert.equal(founder.species,species);
     assert.deepEqual(founder.profession.marks,actor.profession.marks);
@@ -34,6 +34,8 @@ for(let n=shard;n<pairs;n+=count){
       ended:s.isOver,complete:report.daysCompleted>=days&&!s.isOver,reason:s.endReason||report.failureReason||'',
       rescued:s.derelict.status==='rescued',lost:s.stats.flagshipsLost??0,cash:s.company.cash,
       debt:s.loan.balance,arrears:s.getWageArrears().total,defaulted:s.getDebtRecovery().active,
+      ...(process.argv.includes('--atlas')?{publicGT:report.publicDeliveryGT,rightsGT:report.surveyRightsGT,
+        shorts:Object.values(s.atlas.offices).reduce((n,a)=>n+a.rationed,0)}:{}),
       gross,costs,margin:gross-costs,loanPaid:a.loan,success:report.missionsSucceeded,failed:report.missionsFailed,
       xp:careerExperience(founder),level:founder.level,ships:s.comeback.ashore?s.fleet.length:s.fleet.length+1}));
   }
