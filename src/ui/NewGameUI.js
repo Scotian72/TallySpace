@@ -1,5 +1,6 @@
 import { captainArchetypes } from '../data/captainArchetypes.js';
 import { peoples } from '../data/peoples.js';
+import {bonusText,communities} from '../data/communities.js';
 import { species, speciesKeys } from '../data/species.js';
 import { DIFFICULTIES, ARCHETYPE_PERKS, COMMAND_STYLES } from '../data/rules.js';
 import { ARTICLES } from '../data/partnership.js';
@@ -103,7 +104,7 @@ export default class NewGameUI {
       for (const role of ['captain', 'friend']) {
         const name = choices[role + 'Name'].trim() || role;
         const species=choices[role+'Species'];
-        this.rootEl.querySelector('#'+role+'-aptitude').textContent=peoples[species].work;
+        this.rootEl.querySelector('#'+role+'-aptitude').textContent=peoples[species].work+' '+bonusText(communities[species].bonus)+' · 20% total';
         const booth=form.querySelector('.photo-booth[data-role="'+role+'"]');
         const portrait=(n,size)=>avatar({name,species,morale:80,rolePreference:role==='captain'?'command':choices.specialty,
           appearance:creationFace(name,species,role,n)},size);

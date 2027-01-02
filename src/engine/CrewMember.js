@@ -1,4 +1,4 @@
-import {frameOf,communities} from '../data/communities.js';
+import {activeBonuses,communities} from '../data/communities.js';
 import {homeKit} from '../data/provisions.js';
 import { equipmentOf, personalBonus } from '../data/fieldEquipment.js';
 import { newCareer } from '../data/crewCareer.js';
@@ -64,7 +64,7 @@ export default class CrewMember {
     this.greed = greed;
     this.hiddenPotential = hiddenPotential;
     this.species = species;
-    this.speciesModifiers = speciesModifiers;
+    this.speciesModifiers = communities[species] && species!=='human' ? {} : speciesModifiers;
     this.appearance = portraitIdentity(this);
     this.profession = profession(this);
     this.resolve = Math.max(1, Math.min(100, Math.round((this.loyalty + this.discipline) / 2)));
@@ -208,9 +208,7 @@ export default class CrewMember {
     // Ease into a 40% loss across the last thirty points. Veterans retain their relative advantage.
     const strain = clamp((this.fatigue - 70) / 30, 0, 1);
     let modifier = 1 + (Math.min(this.level, MAX_LEVEL) - 1) * LEVEL_EFFECT;
-    modifier+=communities[this.species]?.bonus?.[role]??0;
-    const frame=frameOf(this);
-    if(frame?.skill===role)modifier+=frame.gain;
+    if(role!=='crossTraining')modifier+=activeBonuses(this)[role]??0;
     if (this.outfit && homeKit(this)?.role===role) modifier+=0.06;
     if (role === 'navigation') modifier += this.speciesModifiers.navigationBonus ?? 0;
     if (role === 'engineering') modifier += this.speciesModifiers.damageControl ?? 0;

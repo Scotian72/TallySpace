@@ -1,10 +1,10 @@
 import { peoples } from './peoples.js';
 export const species = {
-  proti:{key:'proti',name:peoples.proti.name,code:'P',modifiers:{fatigueRate:.1}},
-  tendu:{key:'tendu',name:peoples.tendu.name,code:'T',modifiers:{durability:.15,fatigueRecovery:-.1}},
+  proti:{key:'proti',name:peoples.proti.name,code:'P',modifiers:{}},
+  tendu:{key:'tendu',name:peoples.tendu.name,code:'T',modifiers:{}},
   mubb:{key:'mubb',name:peoples.mubb.name,code:'B',modifiers:{}},
   insectoid: { key:'insectoid',name:peoples.insectoid.name,code:'X',
-    modifiers:{fatigueRecovery:.2,flexibleRoles:.35,environmentSensitivity:.2} },
+    modifiers:{} },
   human: {
     key: 'human',
     name: 'Human',
@@ -21,7 +21,7 @@ export const species = {
     key: 'reptilian',
     name: peoples.reptilian.name,
     code: 'R',
-    modifiers: { moraleStability: 0.25, performanceConsistency: 0.2, conflictChance: 0.05 }
+    modifiers:{}
   },
   amphibian: {
     key: 'amphibian',
@@ -33,13 +33,13 @@ export const species = {
     key: 'avian',
     name: peoples.avian.name,
     code: 'V',
-    modifiers: { navigationBonus: 0.2, fatigueRate: 0.2, fatigueMoraleImpact: 0.2 }
+    modifiers:{}
   },
   rock: {
     key: 'rock',
     name: peoples.rock.name,
     code: 'K',
-    modifiers: { durability: 0.35, fatigueRate: -0.25, fatigueMoraleImpact: -0.2 }
+    modifiers:{}
   }
 };
 

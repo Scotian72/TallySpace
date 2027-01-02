@@ -89,17 +89,10 @@ export function populationLink(region){
 
 import {communities,seats} from '../data/communities.js';
 import {provisions} from '../data/provisions.js';
-const serviceNotes={
-  human:'15% more course effort outside a personal talent.',
-  proti:'Medicine +20%, surgery +12%. Fatigue builds 10% faster.',
-  tendu:'Research +20% and signals +10%. Armoured shell, slower recovery.',
-  mubb:'Engineering +35%, fabrication +20%. A fit Mubb can cut robot service costs by up to 20%.',
-  reptilian:'Negotiation +15% and steady morale. Greater consistency under strain.',
-  insectoid:'Tactics +10%, boarding +8% and 20% faster recovery. Damaged hulls strain morale.',
-  avian:'Navigation +20% and piloting +16%. Fatigue builds 20% faster.',
-  rock:'Geology +35%. Read mineral seams for higher ore yields. Fatigue builds 25% slower.',
-  robot:'Android specialists gain 15% less fatigue. Task robots use model ratings.'
-};
+import {bonusText} from '../data/communities.js';
+const serviceNotes=Object.fromEntries(Object.entries(communities).map(([id,c])=>[id,
+  bonusText(c.bonus)+'. '+peoples[id].work]));
+serviceNotes.robot='Android specialists gain 15% less fatigue. Task robots use model ratings.';
 let comparison;
 function fieldGuide(){
   if(!comparison)comparison=`<div class="watch-guide">

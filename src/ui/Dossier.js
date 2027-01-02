@@ -81,7 +81,7 @@ function entryCrew(s,row){
 }
 
 import {supportsPoweredEquipment} from '../engine/ShipPower.js';
-import {frames,frameOf,communities} from '../data/communities.js';
+import {frames,frameOf,communities,activeBonuses,bonusText} from '../data/communities.js';
 import {personalQuote} from '../engine/Provisioning.js';
 
 function supplies(s,c,esc){
@@ -92,13 +92,13 @@ function supplies(s,c,esc){
   const bio=communities[c.species];
   const draw=s.ship.modules?.includes('mixed-habitat')&&supportsPoweredEquipment(s.ship)?1:2;
   const access=i>=0&&!s.ship.travelPlan&&s.hasShipyard();
-  return `${bio&&!c.specialistId?`<small>Typical lifespan ${bio.life} years · ${bio.trade}</small>`:''}
+  return `${bio&&!c.specialistId?`<small>Typical lifespan ${bio.life} years · ${bio.trade}</small><small>Species · ${bonusText(activeBonuses(c))} · 20% total</small>`:''}
     ${c.species==='mubb'?`<details><summary>${frameOf(c).name} frame · ${c.frameCharge?Math.ceil(c.frameCharge/draw)+' duty days':'manual controls'}</summary>
-      <div class="people-id">${avatar({...c,showPilot:true},96)}<p>${esc(c.name)} · 6 inches tall. The utility frame provides +4% logistics when a powered frame runs down.</p></div>
+      <div class="people-id">${avatar({...c,showPilot:true},96)}<p>${esc(c.name)} · 6 inches tall. A specialist frame redistributes the same 20%. When charge runs out, the utility frame restores ${bonusText(frames.utility.bonus)}.</p></div>
       <p>Fit a replacement at a shipyard on the flagship. The old frame goes back to the guild. A service lasts 90 duty days, or 180 in a powered mixed habitat.</p>
       ${Object.entries(frames).filter(([key])=>key!=='utility').map(([key,f])=>{
         const cost=c.frame===key?620:f.price;
-        return `<button type="button" data-action="mubb-frame" data-arg="${i}|${key}" ${!access||cost>s.company.cash||c.frame===key&&c.frameCharge===180?'disabled':''}>${c.frame===key?'Service ':'Fit '}${f.name} · +${Math.round(f.gain*100)}% ${f.skill} · ${money(cost)}</button>`;
+        return `<button type="button" data-action="mubb-frame" data-arg="${i}|${key}" ${!access||cost>s.company.cash||c.frame===key&&c.frameCharge===180?'disabled':''}>${c.frame===key?'Service ':'Fit '}${f.name} · ${bonusText(f.bonus)} · ${money(cost)}</button>`;
       }).join('')}
     </details>`:''}
     <details><summary>Personal supplies · ${stock} duty days${c.outfit?' · '+spec.kit:''}</summary>

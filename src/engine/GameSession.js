@@ -452,8 +452,8 @@ export default class GameSession {
 
     const toCrew = (r) => {
       const c = Object.assign(new CrewMember({ name: r.name, attributes: {} }), deepCopy(r));
-      // Older saves stored the former Tikah engineering bonus on every crew record.
-      if(c.species==='rock')c.speciesModifiers={...species.rock.modifiers};
+      // Retire legacy species perks on import. Keep specialist hardware modifiers.
+      if(!c.specialistId&&!c.robot&&Object.hasOwn(species,c.species))c.speciesModifiers={...species[c.species].modifiers};
       c.appearance = portraitIdentity({ name: c.name, species: c.species, appearance: r.appearance });
       restoreOutfit(c);
       c.profession = profession(c,r.profession);

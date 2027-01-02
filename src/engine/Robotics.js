@@ -83,11 +83,10 @@ function toggle(s, id) {
   return s.say(`${MODELS[unit.model].name} ${unit.on ? 'assigned to duty' : 'on standby'}.`);
 }
 
-// A frame builder can fabricate replacement parts. Only one can lead the job.
+// Any fit fabricator can supply parts. Only the best rating counts.
 function serviceQuote(s,unit) {
   let skill=0, builder=null;
   for(const c of s.activeCrew()){
-    if(c.species!=='mubb')continue;
     const rating=effective(c,'fabrication');
     if(rating>skill){skill=rating;builder=c.name;}
   }

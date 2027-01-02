@@ -1,3 +1,4 @@
+import {activeBonuses} from '../data/communities.js';
 import { TRAINING_PORTS } from '../data/crewCareer.js';
 import { SUBJECTS, hash, score } from './Professions.js';
 import { formatTallies as money } from '../currency.js';
@@ -87,8 +88,8 @@ export function lesson(s,c,ship,instructor){
   const taught=coachedDays(c,instructor)>0;
   const effort=0.40*c.profession.intellect+0.25*c.discipline+0.20*c.morale
     +0.15*(100-c.fatigue)+(t.hard?8:0)+(t.port?6:0)+(taught?7:0)+(c.profession.talent===t.key?5:0);
-  const crossTraining=c.species==='human'&&!c.specialistId&&c.profession.talent!==t.key;
-  t.work+=Math.min(100,Math.max(0,Math.round(effort*(crossTraining?1.15:1))));
+  const crossTraining=c.profession.talent!==t.key?(activeBonuses(c).crossTraining??0):0;
+  t.work+=Math.min(100,Math.max(0,Math.round(effort*(1+crossTraining))));
   c.fatigue=Math.min(100,c.fatigue+(t.hard?4:1));
   if(++t.done<FORMATS[t.mode].days)return taught;
   const exam=hash(c.appearance.seed+'|'+t.key+'|'+t.start+'|'+c.profession.intellect)%31-15;

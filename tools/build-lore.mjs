@@ -2,7 +2,7 @@
 import {writeFileSync} from 'node:fs';
 import {avatar} from '../src/ui/art.js';
 import {peoples} from '../src/data/peoples.js';
-import {communities,seats,frames} from '../src/data/communities.js';
+import {communities,seats,frames,bonusText} from '../src/data/communities.js';
 
 const groups = [
  ['The cluster',[
@@ -80,11 +80,14 @@ details{border-top:1px solid #42617b;padding:16px 0}summary{cursor:pointer;color
 </style>
 <nav><b>TALLYSPACE / 3.9</b><a href="#mubb">Mubb</a><a href="#questions">Answer questions ↓</a></nav>
 <section id="lineup"><header>CREW RECORDS &nbsp; / &nbsp; TALLYSPACE 3.9</header><h1>Peoples of the cluster</h1><div class="grid">${lineup}</div></section>
+<section id="skills"><header>FOUNDERS &amp; CREW &nbsp; / &nbsp; 3.9.2</header><h2>20% per species</h2>
+<p>Each background has the same total. Human cross-training adds 5% to course effort outside a personal talent. Equipment and experience are separate.</p>
+${Object.entries(communities).map(([id,c])=>`<p><b>${peoples[id].name}</b><br>${bonusText(c.bonus)}</p>`).join('')}</section>
 <section id="mubb"><header>ENGINEERING &nbsp; / &nbsp; MUBB</header><h2>Pimi Rook • Two views, one engineer</h2>
 <div class="pair"><figure>${portrait('mubb','engineer',false,336)}<b>ON DUTY</b><p>Powered engineering frame</p></figure>
 <figure>${portrait('mubb','engineer',true,336)}<b>OUT OF FRAME</b><p>Six inches tall · enlarged view</p></figure></div>
 </section>
-<section><header>WORKSHOP</header><h2>Specialist frames</h2><div class="grid" id="frames">${Object.entries(frames).slice(1).map(([id,f])=>`<figure>${portrait('mubb',id,false,96)}<b>${f.name}</b><small>${f.price.toLocaleString('en-US')} GT</small></figure>`).join('')}</div>
+<section><header>WORKSHOP</header><h2>Specialist frames</h2><p>Powered frames replace the utility allocation. The 20% total stays fixed. Running out of charge restores ${bonusText(frames.utility.bonus)}.</p><div class="grid" id="frames">${Object.entries(frames).slice(1).map(([id,f])=>`<figure>${portrait('mubb',id,false,96)}<b>${f.name}</b><small>${f.price.toLocaleString('en-US')} GT</small><small>${bonusText(f.bonus)}</small></figure>`).join('')}</div>
 <p>The Whalom appear in the Kittiwake’s records. Their likeness remains open for your story. The android here represents independent synthetics. Task robots use model ratings.</p></section>
 <form id="questions"><header>AUTHOR’S COPY &nbsp; / &nbsp; OFFLINE</header><h2>Set the lore</h2><p>Skip anything. Use the last box in each section for corrections. This file tries to remember answers in this browser. Save a copy to move them between devices or send them back in chat.</p>
 ${questions}

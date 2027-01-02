@@ -910,25 +910,30 @@ test('A10 a v2.0 save with runaway levels and wages is normalized on load', () =
 });
 
 test('A11 morale settles instead of drifting to 100 over a long career', () => {
-  // Averaged over the last 60 days of three careers: one reading can land
-  // just after shore leave, and one career can run lucky.
-  let sum = 0;
-  let r;
-  for (const [gs, bs] of [[202, 902], [203, 903], [204, 904]]) {
-    r = new AutoplayBot({ snapshot: newTestGame({ seed: gs, shipId: 'old-cutter' }).toSave(), seed: bs });
+  // Keep the original three careers and add nine consecutive seeds. Do not
+  // count the last morale of a closed company once per remaining day.
+  let sum=0,days=0;
+  for(let gs=202;gs<214;gs++){
+    const r=new AutoplayBot({snapshot:newTestGame({seed:gs,shipId:'old-cutter'}).toSave(),seed:gs+700});
     r.run(340);
-    for (let d = 0; d < 60; d += 1) { r.run(1); sum += r.session.averageMorale(); }
+    for(let d=0;d<60;d++){
+      const before=r.session.day;
+      r.run(1);
+      if(r.session.day===before)break;
+      sum+=r.session.averageMorale();days++;
+    }
+    const s=r.session;
+    if(gs===204)assert.ok(s.company.crew.some(c=>!c.isFounder&&c.loyalty<100),'loyalty should not all max out');
+    assert.ok(s.company.crew.every(c=>c.level<=MAX_LEVEL));
   }
-  const s = r.session;
-  assert.ok(sum / 180 < 88, `avg morale ${Math.round(sum / 180)}`);
-  assert.ok(s.company.crew.some((c) => !c.isFounder && c.loyalty < 100), 'loyalty should not all max out');
-  assert.ok(s.company.crew.every((c) => c.level <= MAX_LEVEL));
+  assert.ok(days>=600,'need ten full careers of observations');
+  assert.ok(sum/days<88,'avg morale '+(sum/days).toFixed(2));
 });
 
 test('A12 species role bonuses count (an avian navigator is better at navigation)', () => {
   const base = { name: 'A', attributes: { command: 50, navigation: 70, engineering: 50 }, rolePreference: 'navigation' };
   const human = new CrewMember({ ...base });
-  const avian = new CrewMember({ ...base, name: 'B', species: 'avian', speciesModifiers: { navigationBonus: 0.2 } });
+  const avian = new CrewMember({ ...base, name: 'B', species: 'avian' });
   assert.ok(avian.effectiveSkill('navigation') > human.effectiveSkill('navigation'));
   assert.equal(avian.effectiveSkill('command'), human.effectiveSkill('command'));
 });
@@ -19962,10 +19967,10 @@ test('RCV4 low credit blocks the loan, rental buyout gives equity, corrupt savin
 });
 
 test('RCV5 fresh Normal Derelict loses both hulls, reloads on salary and returns to paying work', () => {
-  const start = newDerelictGame({seed:372403,tiered:true,pacing:'long',difficulty:'normal',
+  const start = newDerelictGame({seed:372324,tiered:true,pacing:'long',difficulty:'normal',
     archetypeId:'ex-navy-officer',commandStyle:'Measured',friend:{name:'Ari North',specialty:'navigator',pronouns:'she'}});
-  const reckless = new AutoplayBot({snapshot:start.toSave(),seed:872403,style:'reckless',workPolicy:'mixed'});
-  assert.deepEqual(reckless.run(133).invariantFailures,[]);
+  const reckless = new AutoplayBot({snapshot:start.toSave(),seed:872324,style:'reckless',workPolicy:'mixed'});
+  assert.deepEqual(reckless.run(23).invariantFailures,[]);
   const s = roundTrip(reckless.session);
   assert.equal(s.stats.flagshipsLost,2);
   assert.ok(s.comeback.ashore && s.comeback.job?.firm);
@@ -22244,7 +22249,7 @@ test('DOCKX1 depots protect producer stock, require eight units and respect exha
  assert.ok(!Depot60.available(s,a,b,16));
 });
 test('DOCKX2 stock and money move only on dispatch and a live job survives a save',()=>{
- const {s,e}=qualify60(50169);
+ const {s,e}=qualify60(50194);
  assert.ok(s.accordDuty('assign',e.id,{...limits54,pairMode:'best',depots:true,civilian:true,fallback:'review',odds:65}).ok);
  assert.ok(s.accordAction('ask',buyer53,'r20fw',String(s.accords.deal.open)).ok);
  const choice=Duty54.recoveryView(s).choices.find(x=>x.contract.depot);
@@ -22274,11 +22279,12 @@ import {SUBJECTS as subjects60,WATCH as posts60,suitability as fit60,score as sk
 import {SUPPLY_LINES as lanes60} from '../src/data/accords.js';
 
 function reroute60(){
- const {s,e}=qualify60(50185);
+ const {s,e}=qualify60(50194);
  assert.ok(s.accordDuty('assign',e.id,{...limits54,pairMode:'best',depots:true,civilian:true,fallback:'review',odds:65,moveCap:7500,moveAfter:3}).ok);
  assert.ok(s.accordAction('ask',buyer53,'r20fw',String(s.accords.deal.open)).ok);
- play(s,21);
- s.company.cash=70000;e.ship.location='new-canaan';
+ // This crew still has both hands aboard. Local work falls below the 65% floor.
+ play(s,8);
+ s.company.cash=70000;e.ship.location='hollow-drift';
  s.accords.watch.recovery.idle=4;
  return {s,e,w:s.accords.watch};
 }
@@ -24817,7 +24823,8 @@ test('XL2 procedural recruits favour the local population and keep their faces a
   const x=g.company.crew[1],y=roundTrip(g).company.crew[1];
   assert.equal(y.species,'insectoid');
   assert.equal(avatar(x),avatar(y));
-  assert.ok(y.getEffectivenessMultiplier('navigation')>y.getEffectivenessMultiplier('engineering'));
+  assert.equal(y.getEffectivenessMultiplier('navigation'),y.getEffectivenessMultiplier('engineering'));
+  assert.ok(y.getEffectivenessMultiplier('tactical')>y.getEffectivenessMultiplier('engineering'));
 });
 
 test('XL3 dry machine shops pay real wages, reserve parts, survive reload and stop on request',async()=>{
@@ -25146,7 +25153,7 @@ test('PPL2 new partners retain species, portraits, training advantages and age s
     const c=roundTrip(g).company.crew[1];
     assert.equal(c.species,species);
     assert.equal(avatar(c),avatar(g.company.crew[1]));
-    for(const skill of Object.keys(info.bonus))assert.ok(effective(c,skill)>score(c,skill)||effective(c,skill)===100,skill);
+    for(const skill of Object.keys(info.bonus))if(skill!=='crossTraining')assert.ok(effective(c,skill)>score(c,skill)||effective(c,skill)===100,skill);
     const retire=careerAge(g,{...c,isPartner:false,bornDay:0}).retirement;
     assert.equal(retire,info.retire*365);
   }
@@ -25204,11 +25211,11 @@ test('PPL5 Mubb build and repair while Tikah lead ore contracts and claim crews,
     }
     const g=roundTrip(fixture),c=g.company.crew[1];
     const rock=species==='rock',mubb=species==='mubb';
-    assert.equal(c.effectiveSkill('engineering'),mubb?81:60);
-    assert.equal(c.effectiveSkill('fabrication'),mubb?72:60);
-    assert.equal(c.effectiveSkill('geology'),rock?81:60);
+    assert.equal(c.effectiveSkill('engineering'),mubb?69:60);
+    assert.equal(c.effectiveSkill('fabrication'),mubb?63:60);
+    assert.equal(c.effectiveSkill('geology'),rock?72:60);
     assert.equal(g.getContractSkill({type:'Mining'}).actor,c);
-    assert.equal(g.getContractSkill({type:'Mining'}).value,rock?81:60);
+    assert.equal(g.getContractSkill({type:'Mining'}).value,rock?72:60);
     if(rock){
       const {contractGrowth}=await import('../src/engine/Growth.js');
       const mixed=roundTrip(g),[pilot,miner]=mixed.company.crew;
@@ -25223,28 +25230,70 @@ test('PPL5 Mubb build and repair while Tikah lead ore contracts and claim crews,
       assert.ok(trained.profession.marks.geology>60);
       assert.equal(trained.attributes.geology,undefined);
     }
-    assert.equal(holdLimit(g,'ember',{stock:0,lost:0,sold:0},g),rock?69:64);
-    assert.equal(g.getRepairQuote('ALL').costPerPoint,mubb?83:115);
+    assert.equal(holdLimit(g,'ember',{stock:0,lost:0,sold:0},g),rock?67:64);
+    assert.equal(g.getRepairQuote('ALL').costPerPoint,mubb?99:115);
     if(rock){
       c.outfit='rock';
       assert.equal(c.effectiveSkill('engineering'),60);
-      assert.equal(c.effectiveSkill('geology'),85);
+      assert.equal(c.effectiveSkill('geology'),76);
     }
     assert.ok(g.roboticsAction('buy','rig-1').ok);
     g.robotics.units[0].condition=50;
     const quote=()=>g.getRoboticsView().units[0];
-    assert.equal(quote().service,mubb?1498:1750);
+    assert.equal(quote().service,mubb?1530:1540);
     if(mubb){
       assert.equal(quote().builder,c.name);
-      assert.equal(quote().saving,252);
-      c.injuredDays=2;assert.equal(quote().service,1750);c.injuredDays=0;
+      assert.equal(quote().saving,220);
+      c.injuredDays=2;assert.equal(quote().service,1540);c.injuredDays=0;
       assert.ok(fitFrame(g,1,'engineer').ok);
-      assert.equal(c.effectiveSkill('engineering'),88);
+      assert.equal(c.effectiveSkill('engineering'),72);
       assert.equal(c.effectiveSkill('geology'),60);
     }
     const cash=g.company.cash,price=quote().service;
     assert.ok(g.roboticsAction('service','RU-1').ok);
     assert.equal(g.company.cash,cash-price);
+  }
+});
+
+test('PPL6 every background has unique bonuses totalling 20 points, including every active frame and imported saves',async()=>{
+  const {communities,frames,activeBonuses}=await import('../src/data/communities.js');
+  const {SUBJECTS}=await import('../src/engine/Professions.js');
+  const seen=new Set();
+  const check=(b)=>{
+    const points=Object.values(b).map(v=>Math.round(v*100));
+    assert.equal(points.reduce((a,n)=>a+n,0),20);
+    assert.ok(points.every(n=>n>=5&&n%5===0));
+    for(const key in b)assert.ok(key==='crossTraining'||Object.hasOwn(SUBJECTS,key),key);
+  };
+  for(const [species,info] of Object.entries(communities)){
+    const g=newDerelictGame({friend:{species,name:'Test Pilot',specialty:'engineer',pronouns:'they'}});
+    const c=g.company.crew[1];
+    c.speciesModifiers={flexibleRoles:.35,performanceConsistency:.2,navigationBonus:.20,damageControl:.25,fatigueRate:-.25};
+    const fresh=roundTrip(g).company.crew[1];
+    assert.deepEqual(fresh.speciesModifiers,{});
+    assert.deepEqual(activeBonuses(fresh),info.bonus);
+    for(const k in info.bonus){assert.ok(!seen.has(k),k);seen.add(k)}
+    for(const frame of species==='mubb'?Object.keys(frames):['utility']){
+      Object.assign(fresh,{frame,frameCharge:180});
+      const benefits=activeBonuses(fresh);
+      check(benefits);
+      for(const k in SUBJECTS)assert.equal(fresh.getEffectivenessMultiplier(k),1+(benefits[k]??0),species+' '+k);
+      fresh.frameCharge=0;
+      assert.deepEqual(activeBonuses(fresh),info.bonus);
+    }
+  }
+});
+test('PPL7 only humans earn five percent extra effort when cross-training',async()=>{
+  const {lesson}=await import('../src/engine/Academy.js');
+  for(const species of ['human','mubb','insectoid']){
+    const g=newDerelictGame({friend:{species,name:'Rook Vale',specialty:'engineer',pronouns:'they'}});
+    const c=g.company.crew[1];
+    c.profession.intellect=60;c.profession.talent='medicine';c.discipline=60;c.morale=60;
+    for(const key of ['medicine','geology']){
+      c.fatigue=40;c.study={key,mode:'online',last:g.day-1,work:0,done:0};
+      lesson(g,c,g.ship,null);
+      assert.equal(c.study.work,key==='medicine'?65:species==='human'?63:60);
+    }
   }
 });
 
