@@ -1,0 +1,5 @@
+seed,service,renewals,bids,awards,deliveries,buyer_spend,closed_day_or_zero
+123,exposed,44,42,42,250,1274500,0
+123,reliable,86,80,0,0,0,0
+142,exposed,43,43,43,255,1299990,0
+142,reliable,86,80,0,0,0,0

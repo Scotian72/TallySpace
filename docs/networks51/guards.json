@@ -1,0 +1,37 @@
+[
+  {
+    "policy": "collect",
+    "escorts": 0,
+    "held": 9,
+    "damage": 0,
+    "weekly": 1328
+  },
+  {
+    "policy": "guard",
+    "escorts": 0,
+    "held": 20,
+    "damage": 0,
+    "weekly": 328
+  },
+  {
+    "policy": "collect",
+    "escorts": 1,
+    "held": 39,
+    "damage": 8.88,
+    "weekly": 1978
+  },
+  {
+    "policy": "collect",
+    "escorts": 2,
+    "held": 90,
+    "damage": 4.8,
+    "weekly": 1978
+  },
+  {
+    "policy": "guard",
+    "escorts": 2,
+    "held": 93,
+    "damage": 4.56,
+    "weekly": 978
+  }
+]

@@ -1,4 +1,10 @@
+import { peoples } from './peoples.js';
 export const species = {
+  proti:{key:'proti',name:peoples.proti.name,code:'P',modifiers:{}},
+  tendu:{key:'tendu',name:peoples.tendu.name,code:'T',modifiers:{}},
+  mubb:{key:'mubb',name:peoples.mubb.name,code:'B',modifiers:{}},
+  insectoid: { key:'insectoid',name:peoples.insectoid.name,code:'X',
+    modifiers:{} },
   human: {
     key: 'human',
     name: 'Human',
@@ -13,9 +19,9 @@ export const species = {
   },
   reptilian: {
     key: 'reptilian',
-    name: 'Reptilian',
+    name: peoples.reptilian.name,
     code: 'R',
-    modifiers: { moraleStability: 0.25, performanceConsistency: 0.2, conflictChance: 0.05 }
+    modifiers:{}
   },
   amphibian: {
     key: 'amphibian',
@@ -25,17 +31,17 @@ export const species = {
   },
   avian: {
     key: 'avian',
-    name: 'Avian',
+    name: peoples.avian.name,
     code: 'V',
-    modifiers: { navigationBonus: 0.2, fatigueRate: 0.2, fatigueMoraleImpact: 0.2 }
+    modifiers:{}
   },
   rock: {
     key: 'rock',
-    name: 'Rock-Based',
+    name: peoples.rock.name,
     code: 'K',
-    modifiers: { durability: 0.35, fatigueRate: -0.25, damageControl: 0.25, fatigueMoraleImpact: -0.2 }
+    modifiers:{}
   }
 };
 
-export const speciesKeys = Object.keys(species);
+export const speciesKeys = Object.keys(peoples).filter(k=>species[k]);
 export const speciesLegend = speciesKeys.map((key) => `${species[key].code} = ${species[key].name}`);

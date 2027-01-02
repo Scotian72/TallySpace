@@ -1,0 +1,67 @@
+[
+  {
+    "trials": 300,
+    "trust": 0,
+    "heat": 0,
+    "pay": false,
+    "arrived": 300,
+    "sold": 244,
+    "reported": 0,
+    "risk": 17,
+    "margin": -94,
+    "afterTravel": -1498,
+    "cashChange": 53
+  },
+  {
+    "trials": 300,
+    "trust": 4,
+    "heat": 0,
+    "pay": false,
+    "arrived": 300,
+    "sold": 244,
+    "reported": 0,
+    "risk": 17,
+    "margin": 1184,
+    "afterTravel": -220,
+    "cashChange": 1331
+  },
+  {
+    "trials": 300,
+    "trust": 4,
+    "heat": 0,
+    "pay": true,
+    "arrived": 300,
+    "sold": 280,
+    "reported": 19,
+    "risk": 7,
+    "margin": 1853,
+    "afterTravel": 449,
+    "cashChange": 2000
+  },
+  {
+    "trials": 300,
+    "trust": 4,
+    "heat": 55,
+    "pay": false,
+    "arrived": 300,
+    "sold": 168,
+    "reported": 0,
+    "risk": 42,
+    "margin": -2257,
+    "afterTravel": -3661,
+    "cashChange": -2123
+  },
+  {
+    "trials": 300,
+    "trust": 4,
+    "heat": 55,
+    "pay": true,
+    "arrived": 300,
+    "sold": 216,
+    "reported": 54,
+    "risk": 28,
+    "margin": -1051,
+    "afterTravel": -2455,
+    "cashChange": -916
+  }
+]

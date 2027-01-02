@@ -1,0 +1,62 @@
+[
+  {
+    "policy": "clinic",
+    "trials": 60,
+    "arrived": 60,
+    "lost": 0,
+    "paid": 60,
+    "averageRisk": 0,
+    "averageLoadMargin": 1334,
+    "averageAfterTravel": -70,
+    "profitable": 26,
+    "averageWalletChange": 1519
+  },
+  {
+    "policy": "unfiled",
+    "trials": 60,
+    "arrived": 60,
+    "lost": 5,
+    "paid": 55,
+    "averageRisk": 7,
+    "averageLoadMargin": 1543,
+    "averageAfterTravel": 139,
+    "profitable": 54,
+    "averageWalletChange": 1727
+  },
+  {
+    "policy": "premium",
+    "trials": 60,
+    "arrived": 60,
+    "lost": 10,
+    "paid": 50,
+    "averageRisk": 19,
+    "averageLoadMargin": 1299,
+    "averageAfterTravel": -105,
+    "profitable": 50,
+    "averageWalletChange": 1484
+  },
+  {
+    "policy": "patrol",
+    "trials": 60,
+    "arrived": 60,
+    "lost": 23,
+    "paid": 37,
+    "averageRisk": 43,
+    "averageLoadMargin": 260,
+    "averageAfterTravel": -1144,
+    "profitable": 37,
+    "averageWalletChange": 74
+  },
+  {
+    "policy": "rebuilds",
+    "trials": 60,
+    "arrived": 60,
+    "lost": 0,
+    "paid": 60,
+    "averageRisk": 0,
+    "averageLoadMargin": 1981,
+    "averageAfterTravel": 577,
+    "profitable": 60,
+    "averageWalletChange": 1796
+  }
+]

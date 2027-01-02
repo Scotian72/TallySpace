@@ -1,0 +1,73 @@
+seed,units,mode,award,quote,delivered,freightSpent,partsMade,metalAtClaim,outcome,daysToLand,onlineAtLanding,foodAtLanding,waterAtLanding
+2197,10,own,awarded,34471,10,24904,8,0,Delivered,17,1,2,38
+2197,10,award,awarded,2515,10,2515,16,0,Delivered,9,1,18,36
+2198,10,own,awarded,29854,10,20361,8,0,Delivered,17,1,2,38
+2198,10,award,awarded,2515,10,2515,16,0,Delivered,9,1,18,36
+2199,10,own,awarded,32950,10,24193,8,0,Delivered,17,1,2,38
+2199,10,award,awarded,2515,10,2515,16,0,Delivered,9,1,18,36
+2200,10,own,awarded,30288,10,21113,8,0,Delivered,17,1,2,38
+2200,10,award,awarded,2515,9,2263,16,0,Partial delivery,9,1,18,36
+2201,10,own,awarded,37635,10,28799,8,0,Delivered,17,1,2,38
+2201,10,award,awarded,2515,10,2515,16,0,Delivered,9,1,18,36
+2202,10,own,awarded,31609,10,22137,8,0,Delivered,17,1,2,38
+2202,10,award,awarded,2515,10,2515,16,0,Delivered,9,1,18,36
+2203,10,own,unavailable,,0,0,0,10,Expired without award,,,,
+2203,10,award,awarded,2515,10,2515,16,0,Delivered,9,1,18,36
+2204,10,own,awarded,33619,10,24113,8,0,Delivered,17,1,2,38
+2204,10,award,awarded,2515,10,2515,16,0,Delivered,9,1,18,36
+2205,10,own,awarded,32198,10,22788,8,0,Delivered,17,1,2,38
+2205,10,award,awarded,2515,10,2515,16,0,Delivered,9,1,18,36
+2206,10,own,unavailable,,0,0,0,10,Expired without award,,,,
+2206,10,award,awarded,2515,10,2515,16,0,Delivered,9,1,18,36
+2207,10,own,awarded,29490,10,19990,8,0,Delivered,17,1,2,38
+2207,10,award,awarded,2515,10,2515,16,0,Delivered,9,1,18,36
+2208,10,own,awarded,31015,10,36967,8,0,Delivered,17,1,2,38
+2208,10,award,awarded,2515,10,2515,16,0,Delivered,9,1,18,36
+2197,20,own,awarded,34466,20,24114,0,0,Delivered,17,0,0,38
+2197,20,award,awarded,2965,20,2965,32,0,Delivered,9,1,12,36
+2198,20,own,awarded,29820,20,20344,0,0,Delivered,17,0,0,38
+2198,20,award,awarded,2965,20,2965,32,0,Delivered,9,1,12,36
+2199,20,own,awarded,32930,20,23429,0,0,Delivered,17,0,0,38
+2199,20,award,awarded,2965,20,2965,32,0,Delivered,9,1,12,36
+2200,20,own,awarded,30326,20,20780,0,0,Delivered,17,0,0,38
+2200,20,award,awarded,2965,20,2965,32,0,Delivered,9,1,12,36
+2201,20,own,awarded,37635,20,28130,0,0,Delivered,17,0,0,38
+2201,20,award,awarded,2965,20,2965,32,0,Delivered,9,1,12,36
+2202,20,own,awarded,31599,20,41143,0,0,Delivered,17,0,0,38
+2202,20,award,awarded,2965,20,2965,32,0,Delivered,9,1,12,36
+2203,20,own,unavailable,,0,0,0,20,Expired without award,,,,
+2203,20,award,awarded,2965,20,2965,32,0,Delivered,9,1,12,36
+2204,20,own,awarded,33637,20,24942,0,0,Delivered,17,0,0,38
+2204,20,award,awarded,2965,20,2965,32,0,Delivered,9,1,12,36
+2205,20,own,awarded,32241,20,22709,0,0,Delivered,17,0,0,38
+2205,20,award,awarded,2965,10,1482,16,0,Partial delivery,9,1,12,36
+2206,20,own,unavailable,,0,0,0,20,Expired without award,,,,
+2206,20,award,awarded,2965,20,2965,32,0,Delivered,9,1,12,36
+2207,20,own,awarded,29463,20,19968,0,0,Delivered,17,0,0,38
+2207,20,award,awarded,2965,20,2965,32,0,Delivered,9,1,12,36
+2208,20,own,awarded,31017,20,20543,0,0,Delivered,17,0,0,38
+2208,20,award,awarded,2965,20,2965,32,0,Delivered,9,1,12,36
+2197,30,own,awarded,34498,30,27063,0,0,Delivered,17,0,0,38
+2197,30,award,awarded,3415,30,3415,24,0,Delivered,9,1,6,36
+2198,30,own,awarded,29819,30,23008,0,0,Delivered,17,0,0,38
+2198,30,award,awarded,3415,30,3415,24,0,Delivered,9,1,6,36
+2199,30,own,awarded,32878,30,24263,0,0,Delivered,18,0,0,38
+2199,30,award,awarded,3415,30,3415,24,0,Delivered,9,1,6,36
+2200,30,own,awarded,30271,30,20805,0,0,Delivered,17,0,0,38
+2200,30,award,awarded,3415,30,3415,24,0,Delivered,9,1,6,36
+2201,30,own,awarded,37670,30,28928,0,0,Delivered,17,0,0,38
+2201,30,award,awarded,3415,30,3415,24,0,Delivered,9,1,6,36
+2202,30,own,awarded,31626,30,22201,0,0,Delivered,17,0,0,38
+2202,30,award,awarded,3415,30,3415,24,0,Delivered,9,1,6,36
+2203,30,own,unavailable,,0,0,0,30,Expired without award,,,,
+2203,30,award,awarded,3415,30,3415,24,0,Delivered,9,1,6,36
+2204,30,own,awarded,33610,30,24199,0,0,Delivered,17,0,0,38
+2204,30,award,awarded,3415,30,3415,24,0,Delivered,9,1,6,36
+2205,30,own,awarded,32241,30,22746,0,0,Delivered,17,0,0,38
+2205,30,award,awarded,3415,30,3415,24,0,Delivered,9,1,6,36
+2206,30,own,unavailable,,0,0,0,30,Expired without award,,,,
+2206,30,award,awarded,3415,30,3415,24,0,Delivered,9,1,6,36
+2207,30,own,awarded,29455,30,19975,0,0,Delivered,17,0,0,38
+2207,30,award,awarded,3415,30,3415,24,0,Delivered,9,1,6,36
+2208,30,own,awarded,31180,30,24748,0,0,Delivered,17,0,0,38
+2208,30,award,awarded,3415,30,3415,24,0,Delivered,9,1,6,36
