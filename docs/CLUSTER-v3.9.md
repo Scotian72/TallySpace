@@ -1,4 +1,4 @@
-# TallySpace v3.9.0 · Peoples of the cluster
+# TallySpace v3.9.1 · Peoples of the cluster
 
 [Open the offline lore desk](Cluster-Lore.html) by downloading the HTML and opening it in a browser. You can skip questions. **Save answers** exports a JSON file that you can send back or load on another computer. The form has no network dependency or automatic submission. Browser storage for local files can vary, so keep the export.
 
@@ -14,10 +14,10 @@ Choose either founder’s species independently when you start The Derelict. In 
 | Svryns | 2 | 3 | 200 | Negotiation +15%, steady performance under strain |
 | Xeyvox | 7 | 21 | 400 | Tactics +10%, boarding +8%, faster recovery, sensitivity to hull damage |
 | Brai’le | 4 | 11 | 120 | Navigation +20%, piloting +16%, fatigue builds 20% faster |
-| Tikah | 4 | 14 | 500 | Engineering +25%, geology +15%, fatigue builds 25% slower |
+| Tikah | 4 | 14 | 500 | Geology +35%, fatigue builds 25% slower, natural durability |
 | Proti | 3 | 8 | 300 | Medicine +20%, surgery +12%, fatigue builds 10% faster |
 | Tendu | 2 | 4 | 225 | Research +20%, signals +10%, protective shell, slower recovery |
-| Mubb | 3 | 5 | 100 | Engineering +16%, fabrication +12%, specialist frames need service |
+| Mubb | 3 | 5 | 100 | Engineering +35%, fabrication +20%, specialist frames need service |
 
 Skill modifiers add to the multiplier on trained skill. Injury, fatigue, rank and the skill cap still apply. Long careers use separate retirement ages and family timing. The lifespans are reference figures. The founder and co-founder retain their retirement exceptions. Androids and task robots remain separate from the eight starting populations.
 
@@ -25,9 +25,17 @@ Skill modifiers add to the multiplier on trained skill. Injury, fatigue, rank an
 
 ![Pimi Rook in an engineering frame and outside it](mubb-v3.9.png)
 
-Open a Mubb’s **Crew** file on the flagship and expand the frame panel. Fit at a shipyard. A new frame replaces the previous one. Engineering, industrial, expedition, security, command and ceremonial models improve engineering, fabrication, geology, boarding, leadership and diplomacy respectively. The utility fallback gives +4% logistics. At zero charge the specialist effect switches off. A service costs 620 GT and restores 90 active duty days. A powered mixed-species habitat doubles that duration and eases fatigue for Proti and Tendu. It costs 19,600 GT and six cargo spaces.
+Open a Mubb’s **Crew** file on the flagship and expand the frame panel. Fit at a shipyard. A new frame replaces the previous one. Engineering, industrial, expedition, security, command and ceremonial models improve engineering, fabrication, signals, boarding, leadership and diplomacy respectively. The utility fallback gives +4% logistics. At zero charge the specialist effect switches off. A service costs 620 GT and restores 90 active duty days. A powered mixed-species habitat doubles that duration and eases fatigue for Proti and Tendu. It costs 19,600 GT and six cargo spaces.
 
 ![Six specialist frames](frames-v3.9.png)
+
+## What changed in v3.9.1
+
+A Mubb builds and maintains their own frame. Their engineering and fabrication bonuses apply even in utility mode. A powered engineering frame adds a further 12 percentage points, for +47% before equipment, rank, fatigue and the skill cap. Ship repair quotes use effective engineering. A fit Mubb aboard the flagship can fabricate parts during robot service. The yard names the best available builder and deducts up to 20% once, depending on effective fabrication.
+
+Tikah read mineral seams and withstand long shifts. Their resonance gloves add six percentage points to geology. Older saves lose the former inherited engineering bonus when loaded. The Mubb expedition frame now assists signals. Neither background restricts what an individual can train for.
+
+The best available geologist leads mining contracts by default and sets the amount cut on claims. Pilot-selected leads still work. Practising geology improves the trained profession. HQ uses the same calculation for its production forecast. In a controlled Ember Face test with base scores of 60, the Tikah cut 69 units against 64 for the Mubb. In the yard test the Mubb reduced a 1,750 GT robot service to 1,498 GT.
 
 ## Routes, ports and story
 
@@ -42,7 +50,11 @@ The chart has 35 regions, 189 approaches, 311 lanes and 50 gates. Seven regions 
 
 The newer handwritten table sets the totals. Brai’le and Tikah replace Baylek and Uytika while retaining the avian and rock save keys. Human, Svryns and Tendu populations arrived from outside. The provisional Ark spelling is Muskough. The current version reads Xeyrox as the Whalom archive’s spelling of Xeyvox. The Whalom lost the war 317 years ago. Their hull later entered Free Fleet service. Their appearance is deliberately unresolved. The suggested names, governments, eyewitness and suit customs can be revised through the questionnaire.
 
-## Verification
+## v3.9.1 verification
+
+All 1,417 regression checks passed across six shards. The 18 focused checks also passed after adding the mixed-crew and training assertions. Chrome at 390 and 1280 pixels verified the species profiles and charged the displayed 1,498 GT service price. The seeded convoy test now carries 134 units and loses 51 when unescorted. The escorted convoy delivers all 134.
+
+## Original v3.9.0 verification
 
 - Both halves of the regression suite passed, 708 tests each. The larger chart changed deterministic market and encounter sequences. Updated test cases cover manifest theft, escorted freight, a double hull loss, a one-jump relocation, independent bids and a buyer denied working capital. The default scenario deliberately drains a buyer’s account to exercise the write-off.
 - After the frame artwork and skill label pass, 22 focused checks passed. Offline Chrome opened and reloaded eight fresh founder pairs across 390 and 1280 pixel widths. A previous career imported at both widths. Prepared saves covered the frame purchase, core research and workshop controls. The portable form passed reload, download and re-import checks at 390 and 980 pixels.

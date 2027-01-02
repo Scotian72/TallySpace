@@ -180,13 +180,14 @@ export default class CrewMember {
       this.experience -= xpToNextLevel(this.level);
       this.level += 1;
       const stat = focus ?? (['navigation', 'engineering', 'tactical'].includes(this.rolePreference) ? this.rolePreference : 'command');
-      const current = this.attributes[stat] ?? 50;
+      const marks = Object.hasOwn(this.profession?.marks ?? {},stat) ? this.profession.marks : this.attributes;
+      const current = marks[stat] ?? 50;
       const raw = rng.int(1, 3) + Math.round(this.hiddenPotential / 50);
       const cap = CEILING(this.hiddenPotential);
       const gain = current >= cap ? 0 : Math.min(cap - current, current >= 85 ? 1 : current >= 75 ? Math.max(1, raw - 1) : raw);
-      this.attributes[stat] = Math.min(100, current + gain);
+      marks[stat] = Math.min(100, current + gain);
       if (!this.isFounder) this.wage = Math.max(this.employment?.rate??0,Math.round((this.baseWage ?? this.wage) * (1 + RAISE_PER_LEVEL * (this.level - 1))));
-      levelUps.push({ level: this.level, stat, gain: this.attributes[stat] - current });
+      levelUps.push({ level: this.level, stat, gain: marks[stat] - current });
     }
     if (this.level >= MAX_LEVEL) this.experience = 0;
     return levelUps;
@@ -198,7 +199,7 @@ export default class CrewMember {
   }
 
   projectedSkill(skill, loadout) {
-    const value = (this.attributes[skill] ?? 0) + (this.isFit ? personalBonus(loadout, skill) : 0);
+    const value = (this.profession?.marks[skill] ?? this.attributes[skill] ?? 0) + (this.isFit ? personalBonus(loadout, skill) : 0);
     return Math.max(0, Math.min(100, Math.round(value * this.getEffectivenessMultiplier(skill))));
   }
 

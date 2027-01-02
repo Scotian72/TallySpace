@@ -34,7 +34,7 @@ export const peoples = {
   rock: {
     name:'Tikah', form:'Mineral life', example:'Drom Toruk',
     history:'Rock-based people established across four regions. Many names pair a personal resonance with the formation where it was first heard.',
-    work:'Durable damage-control specialists. Less fatigue on duty and less morale loss from exhaustion.',
+    work:'Geologists and miners. They read seams through vibration and tire slowly on long shifts.',
     first:'Drom Ukka Olt Grum Tuur Druun Tor Vokk Brek Uro Akk Dorr Uul Rukk Igga Krum',
     last:'Toruk Uld Grath Okka Orum Uruk Khold Ruun Dolm Traak Vog Durn',
     regions:['basalt-reaches','iron-choir','gloam-tract','brine-march']
@@ -57,7 +57,7 @@ export const peoples = {
   },
   mubb: {
     name:'Mubb',form:'Six-inch bipedal turtles',example:'Pimi Rook',
-    history:'A Mubb builds a mechanical frame to work at the height of other crews. Many keep the faceplate shut until they trust a shipmate. Asking a new hire to climb out for a better look is very poor manners.',
+    history:'Mubb learn to build and maintain their own mechanical frames so they can work at the height of other crews. Many keep the faceplate shut until they trust a shipmate. Asking a new hire to climb out for a better look is very poor manners.',
     work:'Engineering and fabrication specialists. Service their frames to keep specialist systems online.',
     first:'Pimi Nim Tupp Rulo Mek Bo Tilli Bip Nib Rumi Lolo Nop Miru Fib Beni Tip',
     last:'Rook Noll Rivet Pim Tick Wick Clasp Spool Bell Peg Bit Pip',

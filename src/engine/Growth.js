@@ -1,6 +1,7 @@
 // Growth by doing: practice, skill ceilings, specialties, earned traits,
 // role ratings, market value and raise requests. Works for the flagship and
 // for fleet ships (pass the ship's crew and ship).
+import {practice as practiceProfession} from './Professions.js';
 import { formatTallies } from '../currency.js';
 import { SKILLS, ROLES, GROWTH_RULES as G, POST_JOBS, SPECIALTIES, EARNED_TRAITS, SKILL_LABELS } from '../data/growth.js';
 import { CONTRACT_TYPES } from '../data/rules.js';
@@ -61,7 +62,8 @@ export function contractGrowth(s, crew, ship, contract, result, actor, { toLog =
   const fit = crew.filter((c) => c.isFit);
   const contributors = new Set();
   if (actor && crew.includes(actor)) {
-    practise(s, actor, leadSkill, G.decided[result] ?? 3, { toLog });
+    if(leadSkill==='geology')practiceProfession(actor,leadSkill,G.decided[result]??3);
+    else practise(s, actor, leadSkill, G.decided[result] ?? 3, { toLog });
     contributors.add(actor);
     if (won) { const r = recordOf(actor); r.decidedWins[leadSkill] = (r.decidedWins[leadSkill] ?? 0) + 1; }
   }

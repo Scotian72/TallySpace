@@ -4,7 +4,7 @@ export const provisions={
   reptilian:{council:'Convoy watch councils',ally:'rock',food:'Warm protein broth',kit:'Thermal mantle',role:'tactical'},
   insectoid:{council:'Planetary hive Queens',ally:'reptilian',food:'Fermented nectar',kit:'Pulse link',role:'medicine'},
   avian:{council:'Roost delegates',ally:'human',food:'Seed cakes',kit:'Horizon lens',role:'navigation'},
-  rock:{council:'Formation conclaves',ally:'insectoid',food:'Mineral slurry',kit:'Resonance glove',role:'engineering'},
+  rock:{council:'Formation conclaves',ally:'insectoid',food:'Mineral slurry',kit:'Resonance glove',role:'geology'},
   proti:{council:'Garden assemblies',ally:'insectoid',food:'Dew packs',kit:'Culture sling',role:'medicine'},
   tendu:{council:'Independent laboratory compact',ally:'avian',food:'Brine gel',kit:'Abyss lens',role:'research'},
   mubb:{council:'Frame guilds',ally:'robot',food:'Moss crumbs',kit:'Microspanner',role:'engineering'},

@@ -93,11 +93,11 @@ const serviceNotes={
   human:'15% more course effort outside a personal talent.',
   proti:'Medicine +20%, surgery +12%. Fatigue builds 10% faster.',
   tendu:'Research +20% and signals +10%. Armoured shell, slower recovery.',
-  mubb:'Engineering +16% and fabrication +12%. Six inches tall outside the frame.',
+  mubb:'Engineering +35%, fabrication +20%. A fit Mubb can cut robot service costs by up to 20%.',
   reptilian:'Negotiation +15% and steady morale. Greater consistency under strain.',
   insectoid:'Tactics +10%, boarding +8% and 20% faster recovery. Damaged hulls strain morale.',
   avian:'Navigation +20% and piloting +16%. Fatigue builds 20% faster.',
-  rock:'Engineering +25% and geology +15%. Fatigue builds 25% slower.',
+  rock:'Geology +35%. Read mineral seams for higher ore yields. Fatigue builds 25% slower.',
   robot:'Android specialists gain 15% less fatigue. Task robots use model ratings.'
 };
 let comparison;

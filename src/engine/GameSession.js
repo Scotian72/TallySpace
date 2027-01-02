@@ -452,6 +452,8 @@ export default class GameSession {
 
     const toCrew = (r) => {
       const c = Object.assign(new CrewMember({ name: r.name, attributes: {} }), deepCopy(r));
+      // Older saves stored the former Tikah engineering bonus on every crew record.
+      if(c.species==='rock')c.speciesModifiers={...species.rock.modifiers};
       c.appearance = portraitIdentity({ name: c.name, species: c.species, appearance: r.appearance });
       restoreOutfit(c);
       c.profession = profession(c,r.profession);
@@ -1535,7 +1537,7 @@ export default class GameSession {
     const keys = Object.keys(this.ship.compartments).filter((k) => REPAIR_SCOPES[scope]?.(k) ?? true);
     const damage = keys.reduce((a, k) => a + (100 - this.ship.compartments[k]), 0);
     const engineer = this.getBestCrew('engineering');
-    const efficiency = Math.max(0.7, Math.min(1.5, ((engineer?.attributes.engineering ?? 45) / 70) * (this.company.crewEfficiency ?? 1)));
+    const efficiency = Math.max(0.7, Math.min(1.5, ((engineer?.effectiveSkill('engineering') ?? 45) / 70) * (this.company.crewEfficiency ?? 1)));
     const costPerPoint = Math.max(20, Math.round((140 * this.currentSystem.repairCostModifier * this.mod('repairCostMult')) / efficiency));
     const points = Math.min(damage, Math.floor(Math.max(0, this.company.cash) / costPerPoint));
     return { scope, keys, damage, costPerPoint, points, fullCost: damage * costPerPoint, engineer, days: repairDays(points) };
@@ -2107,7 +2109,7 @@ export default class GameSession {
     const rules = CONTRACT_TYPES[contract.type] ?? CONTRACT_TYPES.Freight;
     const lead = contract.jobLead ? this.activeCrew().find(({ name }) => name === contract.jobLead) : null;
     const actor = lead ?? (rules.skill === 'command' ? this.ship.captain : this.getBestCrew(rules.skill));
-    const value = actor ? Math.min(100, actor.effectiveSkill(rules.skill) + this.getRobotAssist(rules.skill)) : 30;
+    const value = actor ? Math.min(100, actor.effectiveSkill(rules.skill) + this.getRobotAssist(contract.type==='Mining'?'engineering':rules.skill)) : 30;
     return { skill: rules.skill, actor, value };
   }
 

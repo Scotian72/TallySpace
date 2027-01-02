@@ -2507,7 +2507,7 @@ export default class UIController {
     </dl>`;
     return `<section class="panel mining-panel" ${market ? '' : 'id="mining-chart"'} aria-label="${market ? 'Claim ore aboard' : 'Mining claims'}">
       <div class="panel-head"><h2>${market ? 'Claim ore aboard' : 'Mining claims'}</h2></div>
-      ${market ? '' : '<p class="subtext">Survey from the prospect berth, register the claim, then work it yourself or commission a captain. Loaded crossings take an extra day.</p>'}
+      ${market ? '' : '<p class="subtext">Survey and register the claim, then work it yourself or commission a captain. Your best fit geologist sets ore yield. Loaded crossings take an extra day.</p>'}
       ${market ? '' : this.industryPanel(s, region)}
       ${patrol ? `<details class="mine-card" ${patrol.active ? 'open' : ''}>
         <summary>Company mining patrol${patrol.active ? ' · ' + esc(patrol.name) : ''}</summary>
@@ -4949,6 +4949,7 @@ export default class UIController {
         <p class="subtext">${esc(unit.duty)} · ${unit.condition}% condition · up to +${unit.assist} skill</p></div>
       <div class="controls">
         <button type="button" class="btn-secondary" data-action="robotics" data-arg="toggle|${esc(unit.id)}" ${disabled || !unit.canToggle ? 'disabled' : ''}>${unit.on ? 'Stand down' : 'Assign to duty'}</button>
+        ${unit.saving>0?`<small>${esc(unit.builder)} can fabricate parts and save ${money(unit.saving)} on service.</small>`:''}
         ${unit.service > 0 ? `<button type="button" class="btn-secondary" data-action="robotics" data-arg="service|${esc(unit.id)}" ${disabled || s.company.cash < unit.service ? 'disabled' : ''}>Service · ${money(unit.service)}</button>` : ''}
         ${unit.sale !== null ? `<button type="button" class="btn-ghost" data-action="robotics-sell" data-arg="${esc(unit.id)}" ${disabled ? 'disabled' : ''}>Sell · ${money(unit.sale)}</button>` : ''}
       </div></li>`).join('');

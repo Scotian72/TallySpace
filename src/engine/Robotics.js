@@ -1,6 +1,7 @@
 import { formatTallies } from '../currency.js';
 import { ANDROID_PETITION as PETITION, ROBOT_MODELS as MODELS, ROBOT_RULES as RULES, SPECIALISTS } from '../data/robotics.js';
 import CrewMember from './CrewMember.js';
+import {effective} from './Professions.js';
 
 const atYard = (s) => !s.ship.travelPlan && s.currentSystem.yard;
 const modelOf = (id) => Object.hasOwn(MODELS, id) ? MODELS[id] : null;
@@ -82,13 +83,24 @@ function toggle(s, id) {
   return s.say(`${MODELS[unit.model].name} ${unit.on ? 'assigned to duty' : 'on standby'}.`);
 }
 
-const serviceCost = (unit) => (100 - unit.condition) * RULES.servicePerPoint;
+// A frame builder can fabricate replacement parts. Only one can lead the job.
+function serviceQuote(s,unit) {
+  let skill=0, builder=null;
+  for(const c of s.activeCrew()){
+    if(c.species!=='mubb')continue;
+    const rating=effective(c,'fabrication');
+    if(rating>skill){skill=rating;builder=c.name;}
+  }
+  const base=(100-unit.condition)*RULES.servicePerPoint;
+  const service=Math.round(base*(1-skill/500));
+  return {service,builder,saving:base-service};
+}
 const salePrice = (unit) => Math.floor(MODELS[unit.model].cost * (0.12 + unit.condition * 0.004));
 
 function service(s, id) {
   const unit = find(s, id);
   if (!unit || !atYard(s)) return s.say('Service robots at a shipyard.', false);
-  const cost = serviceCost(unit);
+  const {service:cost} = serviceQuote(s,unit);
   if (!cost || s.company.cash < cost) return s.say(cost ? 'The account cannot cover service.' : 'The unit is in full working order.', false);
   pay(s, cost, 'repair');
   s.recordTaskFleetCost('flagship', cost);
@@ -224,7 +236,7 @@ export function roboticsView(s) {
     racks: racks(s), installed: online.length, canShop: atYard(s),
     daily: online.reduce((sum, unit) => sum + (s.ship.travelPlan ? MODELS[unit.model].daily : Math.ceil(MODELS[unit.model].daily / 2)), 0),
     units: s.robotics.units.map((unit) => ({ ...unit, ...MODELS[unit.model],
-      online: online.includes(unit), service: atYard(s) ? serviceCost(unit) : null, sale: atYard(s) ? salePrice(unit) : null,
+      online: online.includes(unit), ...(atYard(s) ? serviceQuote(s,unit) : {service:null}), sale: atYard(s) ? salePrice(unit) : null,
       canToggle: unit.on || (unit.condition >= RULES.minimumCondition && online.length < racks(s)) })),
     offers: atYard(s) ? Object.entries(MODELS).map(([id, model]) => ({ id, ...model, blocker: buyBlocker(s, model) })) : [],
     specialists: SPECIALISTS.filter((person) => !s.ship.travelPlan && s.ship.location === specialistPort(s, person)

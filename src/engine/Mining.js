@@ -271,7 +271,7 @@ export function rigBlocker(view) {
 export function holdLimit(s, id, claim, view) {
   return Math.min(remaining(s, id, claim), RULES.yardLimit - claim.stock,
     view.getCargoCapacity(), Math.round(30 + ORE_FIELDS[id].grade / 4
-      + (view.getBestCrew('engineering')?.effectiveSkill('engineering') ?? 30) / 4
+      + (view.getBestCrew('geology')?.effectiveSkill('geology') ?? 30) / 4
       + view.mod('success_Mining') / 2));
 }
 

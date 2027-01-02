@@ -39,7 +39,7 @@ export const species = {
     key: 'rock',
     name: peoples.rock.name,
     code: 'K',
-    modifiers: { durability: 0.35, fatigueRate: -0.25, damageControl: 0.25, fatigueMoraleImpact: -0.2 }
+    modifiers: { durability: 0.35, fatigueRate: -0.25, fatigueMoraleImpact: -0.2 }
   }
 };
 

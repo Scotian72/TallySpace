@@ -4,7 +4,7 @@ The current roadmap and the [100-item follow-up backlog](FIX-BACKLOG.md) cover c
 
 ---
 
-## 1. Where things stand (v3.9.0)
+## 1. Where things stand (v3.9.1)
 
 [Peoples of the cluster](CLUSTER-v3.9.md) adds eight founding backgrounds, 28 inhabited regions and seven frontier regions. The next lore pass should resolve the Ark name, hive governance and which historical accounts agree. The [offline lore desk](Cluster-Lore.html) exports those decisions. The next balance pass should compare a fixed set of captains across the new corridors with and without the habitat.
 

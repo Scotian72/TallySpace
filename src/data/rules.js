@@ -78,9 +78,9 @@ export const CONTRACT_TYPES = {
     blurb: 'Look for ore bodies for a mining syndicate. A finder\'s fee, and one strike in four sells for more than double. Engineering reads the assays; sensors at 60+.'
   },
   Mining: {
-    family: 'Extraction', skill: 'engineering', payMult: 1.19, days: [4, 8], usesCargo: true, requiresModule: 'mining-rig', salvageBonus: 0.5, wear: { cargoBay: [1, 4], engineeringBay: [0, 3] }, xpMult: 1.1, damageMult: 0.9,
+    family: 'Extraction', skill: 'geology', payMult: 1.19, days: [4, 8], usesCargo: true, requiresModule: 'mining-rig', salvageBonus: 0.5, wear: { cargoBay: [1, 4], engineeringBay: [0, 3] }, xpMult: 1.1, damageMult: 0.9,
     offered: (o) => MINING_SITES.has(o.id),
-    blurb: 'Cut ore from a claim and haul it in. Needs a mining rig; pay scales with the hold and the grade. Hard on the cargo bay.'
+    blurb: 'A geologist leads the cut. Bring a mining rig and room for the ore. Pay scales with the hold and the grade. Hard on the cargo bay.'
   },
   Scrapping: {
     family: 'Extraction', skill: 'engineering', payMult: 0.85, days: [3, 6], usesCargo: true, riskShift: -12, requires: { cargoBay: 50 }, wear: { cargoBay: [0, 3] }, xpMult: 1, damageMult: 0.7,

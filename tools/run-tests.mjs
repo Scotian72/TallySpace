@@ -16208,11 +16208,11 @@ function convoy44(mode){
 test('ZQ8 a stolen mining manifest reaches the real convoy, including its escort and ore ledger',()=>{
   for(const mode of ['open','escort']){
     const g=roundTrip(convoy44(mode));
-    assert.equal(g.mining.claims.ember.assignment.cargo,138);
+    assert.equal(g.mining.claims.ember.assignment.cargo,134);
     assert.equal(g.watch.threats.length,mode==='open'?1:0);
     play(g,5);const lost=g.mining.claims.ember.lost;
-    assert.equal(lost,mode==='open'?53:0);assert.equal(g.fieldOps.stats.oreLost,lost);
-    assert.equal(g.mining.kilns['tern-kilns'].received,138-lost);
+    assert.equal(lost,mode==='open'?51:0);assert.equal(g.fieldOps.stats.oreLost,lost);
+    assert.equal(g.mining.kilns['tern-kilns'].received,134-lost);
   }
 });
 function freight44(own){
@@ -25188,6 +25188,64 @@ test('PPL4 Bent Keel testimony follows the original hull and discounts translati
   assert.ok(!D.hearWitness(s).ok);
   assert.equal(D.coreView(s).steps[1].price,36000);
   assert.equal(D.whalomStages[1].price,48000);
+});
+
+test('PPL5 Mubb build and repair while Tikah lead ore contracts and claim crews, including old saves',async()=>{
+  const {holdLimit}=await import('../src/engine/Mining.js');
+  const {fitFrame}=await import('../src/engine/Provisioning.js');
+  for(const species of ['human','rock','mubb']){
+    const fixture=newFlightDeckGame();
+    const x=fixture.company.crew[1];
+    x.species=x.appearance.species=species;
+    if(species==='rock')x.speciesModifiers={damageControl:.25,durability:.35};
+    for(const c of fixture.company.crew){
+      c.attributes.engineering=c.profession.marks.geology=c===x?60:30;
+      c.profession.marks.fabrication=60;
+    }
+    const g=roundTrip(fixture),c=g.company.crew[1];
+    const rock=species==='rock',mubb=species==='mubb';
+    assert.equal(c.effectiveSkill('engineering'),mubb?81:60);
+    assert.equal(c.effectiveSkill('fabrication'),mubb?72:60);
+    assert.equal(c.effectiveSkill('geology'),rock?81:60);
+    assert.equal(g.getContractSkill({type:'Mining'}).actor,c);
+    assert.equal(g.getContractSkill({type:'Mining'}).value,rock?81:60);
+    if(rock){
+      const {contractGrowth}=await import('../src/engine/Growth.js');
+      const mixed=roundTrip(g),[pilot,miner]=mixed.company.crew;
+      pilot.species='mubb';
+      pilot.attributes.engineering=pilot.profession.marks.geology=60;
+      const job={type:'Mining'};
+      assert.equal(mixed.getBestCrew('engineering'),pilot);
+      assert.equal(mixed.getContractSkill(job).actor,miner);
+      assert.equal(mixed.getContractSkill({...job,jobLead:pilot.name}).actor,pilot);
+      for(let n=0;n<20;n++)contractGrowth(mixed,mixed.company.crew,mixed.ship,job,'SUCCESS',miner);
+      const trained=roundTrip(mixed).company.crew[1];
+      assert.ok(trained.profession.marks.geology>60);
+      assert.equal(trained.attributes.geology,undefined);
+    }
+    assert.equal(holdLimit(g,'ember',{stock:0,lost:0,sold:0},g),rock?69:64);
+    assert.equal(g.getRepairQuote('ALL').costPerPoint,mubb?83:115);
+    if(rock){
+      c.outfit='rock';
+      assert.equal(c.effectiveSkill('engineering'),60);
+      assert.equal(c.effectiveSkill('geology'),85);
+    }
+    assert.ok(g.roboticsAction('buy','rig-1').ok);
+    g.robotics.units[0].condition=50;
+    const quote=()=>g.getRoboticsView().units[0];
+    assert.equal(quote().service,mubb?1498:1750);
+    if(mubb){
+      assert.equal(quote().builder,c.name);
+      assert.equal(quote().saving,252);
+      c.injuredDays=2;assert.equal(quote().service,1750);c.injuredDays=0;
+      assert.ok(fitFrame(g,1,'engineer').ok);
+      assert.equal(c.effectiveSkill('engineering'),88);
+      assert.equal(c.effectiveSkill('geology'),60);
+    }
+    const cash=g.company.cash,price=quote().service;
+    assert.ok(g.roboticsAction('service','RU-1').ok);
+    assert.equal(g.company.cash,cash-price);
+  }
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });
