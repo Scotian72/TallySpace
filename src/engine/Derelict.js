@@ -1,3 +1,4 @@
+import {sanitizeShipName} from './ShipBuilder.js';
 // The Derelict (v3.1): the story start's goal. A Petrel-class ship in a
 // decaying orbit near Hollow Drift. Buy parts, put a work party aboard,
 // repair the systems she needs to fly, crew her and bring her home before the
@@ -332,12 +333,18 @@ export function rescueBlocker(s) {
 }
 
 // Fly her home: she becomes the flagship and the skiff goes in her hangar.
-export function rescue(s) {
+export function rescue(s, name = '') {
   const blocker = rescueBlocker(s);
   if (blocker) return { ok: false, message: blocker };
   const d = s.derelict;
   const skiff = s.ship;
+  const chosen = sanitizeShipName(String(name), '');
+  if (String(name).trim() && !chosen) return {ok:false,message:'Use letters or numbers for your ship’s name.'};
   const ship = buildPetrel(s, skiff);
+  if (chosen) {
+    ship.name = chosen;
+    ship.historyLog.unshift('Day '+s.day+' · First registered by this crew as '+chosen+'.');
+  }
   s.company.fleet[0] = ship;
   s.ship = ship;
   d.registry = ship.registry;
@@ -349,19 +356,18 @@ export function rescue(s) {
   s.stats.shipsOwned = (s.stats.shipsOwned ?? 1) + 1;
   s.stats.missionsOnEarlierShips = s.stats.missionsSucceeded + s.stats.missionsPartial + s.stats.missionsFailed;
   s.log(`${s.company.crew.length} of you take her out of Tessel's orbit. The ${skiff.name} rides home in her hangar.`);
-  return { ok: true, message: `She flies. The ${ship.name} is yours.` };
+  return { ok: true, message: `She flies. ${chosen ? chosen + " is yours." : "Register a name in Ship whenever you’re ready."}` };
 }
 
 export function buildPetrel(s, skiff) {
   const d = s.derelict;
   const t = PETREL;
-  // Her name is half-legible on the hull plate (K_TT_WAKE); rename her any time.
-  const ship = new Ship({ name: DERELICT_LORE.trueName, fuel: R.recoveryFuel, fuelCapacity: t.fuelCapacity, dailyFuelConsumption: t.dailyFuel, location: skiff.location });
+  const ship = new Ship({ name: 'Unregistered cruiser', fuel: R.recoveryFuel, fuelCapacity: t.fuelCapacity, dailyFuelConsumption: t.dailyFuel, location: skiff.location });
   const quirks = [...t.quirks];
   if (d.salvage.surveySuite !== 'sold') quirks.push(DERELICT_SALVAGE.surveySuite.quirk);
   if (!systemDone(s, 'computer')) quirks.push('Main computer down');
   Object.assign(ship, {
-    registry: `MFF-${s.rng.int(100, 999)}`, hullClass: t.hullClass, templateId: t.templateId, role: t.role,
+    registry: `HD-R-${s.rng.int(100, 999)}`, hullClass: t.hullClass, templateId: t.templateId, role: t.role,
     minCrew: t.minCrew, maxCrew: t.maxCrew, optimalCrew: t.optimalCrew, cargoCapacity: t.cargoCapacity, utilitySlots: t.utilitySlots,
     shipValue: t.shipValue, contractScale: t.contractScale, quirks, acquiredDay: s.day, jumps: 0,
     hangar: initialBay(skiff, s.day),
@@ -518,7 +524,7 @@ export function hearWitness(s){
   const stop=s.guard();
   if(stop)return stop;
   const view=coreView(s);
-  if(!view?.canListen)return s.say('Meet Drom at Bent Keel Yard aboard the rescued Kittiwake.',false);
+  if(!view?.canListen)return s.say('Meet Drom at Bent Keel Yard aboard the recovered cruiser.',false);
   s.derelict.witnessDay=s.day;
   s.log(account);
   return s.say(account);

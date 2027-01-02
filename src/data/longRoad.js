@@ -9,7 +9,7 @@ export const LONG_ROAD = {
     },
     'old-baseline': {
       band: 'archive', from: 'dawn-gauge', to: 'lantern-vault',
-      lead: 'Record the old Free Fleet handshake', detail: 'A heading with a harbor identifier that repeats on the band the Kittiwake used. The heading leads to Longward’s receiver chain.'
+      lead: 'Record the old Free Fleet handshake', detail: 'A heading with a harbor identifier that repeats on the band the derelict used. The heading leads to Longward’s receiver chain.'
     },
     'nine-receipts': {
       band: 'watch', from: 'far-berth', to: 'ninefold-signal',

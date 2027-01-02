@@ -182,7 +182,7 @@ function briefing(s,v,u,esc){
     const q=recoveryForecast(s),days=daysLeft(s);
     const room=q.days==null?'No repair watch':q.days>=days?'Repair watch too slow':days-q.days+' spare days at current pace';
     const cash=q.cash==null?'Price the repairs at Hollow Drift.':(q.cash<0?gt(-q.cash)+' short':gt(q.cash)+' left')+' after parts and current overhead. New hires and travel extra.';
-    brief=`<div class="room-brief"><strong>Kittiwake · ${days} days left</strong>
+    brief=`<div class="room-brief"><strong>Derelict · ${days} days left</strong>
       <small>${room} · ${q.missing?q.missing+' more hands':'Crew ready'}</small>
       <small>${cash}</small>${openingAdvice(s,esc)}<button type="button" data-action="goto-tab" data-arg="derelict">Check repairs ↗</button></div>`;
   }else if(s.ship.activeContract){
@@ -210,7 +210,7 @@ export function commandRoom(ui,s,esc){
   const pin=(xy,id,name)=>{const [x,y]=point(...xy);
     return `<button type="button" class="room-pin" style="left:${x/3.2}%;top:${(y-11)/1.8}%" data-action="room-approach" data-arg="${id}" title="${esc(name)}" aria-label="${esc(name)}"><span>${id==='desk'?'✉':Number(id)+1}</span></button>`};
   return `<section id="command-room" class="room" aria-label="Command deck">
-  <header><strong>${esc(u.room==='tour'?v.visitor.name:u.room==='party'?'Kittiwake':s.comeback.ashore?'Port lodgings':s.ship.name)}</strong><small>${esc(label(u.room))} / ${esc(s.ship.travelPlan?'To '+localName(s.ship.travelPlan.to):localName(s.ship.location))}</small></header>
+  <header><strong>${esc(u.room==='tour'?v.visitor.name:u.room==='party'?'Derelict':s.comeback.ashore?'Port lodgings':s.ship.name)}</strong><small>${esc(label(u.room))} / ${esc(s.ship.travelPlan?'To '+localName(s.ship.travelPlan.to):localName(s.ship.location))}</small></header>
   <nav class="room-options" aria-label="Rooms">${v.available.map(k=>btn('switch',k,esc(label(k)),k===u.room)).join('')}</nav>
   ${u.room==='tour'?`<div class="room-options">${v.tours.map(t=>btn('tour',esc(t.id),esc(t.name),t===v.visitor)).join('')}</div>`:''}
   <div class="room-grid"><div>

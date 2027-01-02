@@ -3019,3 +3019,72 @@ button.ops-row:hover {border-color:var(--accent)}
 .cluster-choice{color:#9bf4e6;font-weight:bold;margin:1rem 0 .25rem}
 @media(max-width:560px){.cluster-grid{gap:6px}.cluster-grid button span:last-child{font-size:clamp(.66rem,3vw,.85rem)}}
 @media(max-width:360px){.cluster-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Registry. A low-colour chart keeps route labels legible at 1x. */
+.atlas{--wash:#122738;--line:#305166;--bright:#8ae6df;background:#091929;color:#e3ecf3;border:1px solid var(--line);padding:clamp(10px,1.4vw,22px);line-height:1.45;min-width:0;scroll-margin-top:84px}
+.atlas header,.atlas-tools,.atlas-key,.atlas nav,.atlas-focus,.atlas-company,.atlas-leader{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.atlas header{justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:12px}
+.atlas h2,.atlas h3,.atlas h4,.atlas p{margin:.38em 0 .65em}
+.atlas h2{font-size:clamp(22px,2.2vw,34px);color:#fff0d0;margin:0;letter-spacing:.02em}
+.atlas h3{font-size:1.3em;color:#fff0d0}
+.atlas h4{color:var(--bright);font-size:1em}
+.atlas small,.atlas-key{font:600 13px/1.4 Consolas,monospace;color:#acc7d9}
+.atlas header small{color:var(--bright);letter-spacing:.07em}
+.atlas nav,.atlas-tools,.atlas-key{margin:12px 0}
+.atlas nav{gap:5px}
+.atlas button,.state-pin{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:0;overflow-wrap:anywhere}
+.atlas button:not(.atlas-node,.link-btn,.btn-primary){border:1px solid var(--line);color:#e4f1f8;background:var(--wash);padding:8px 12px;line-height:1.25;min-height:40px;border-radius:3px}
+.atlas button:not(.atlas-node,.link-btn,.btn-primary):is([aria-pressed=true],:hover){background:#284455;border-color:#ffbf64;color:#ffda99}
+.atlas button:focus-visible{outline:2px solid white;outline-offset:2px}
+.atlas nav button[aria-pressed=true]{box-shadow:inset 0 -3px #ffbf64}
+.atlas-tools label{font-size:.94rem;min-width:0}
+.atlas-tools select{max-width:100%;background:#0d2132;border:1px solid #436274;padding:8px;color:#e6efff}
+.atlas-scroll{position:relative;overflow:auto;max-height:64vh;max-width:100%;border:1px solid #386273;scrollbar-color:#64949c #081421}
+.atlas-space{position:relative;width:100%;min-width:1100px;aspect-ratio:1170/705;isolation:isolate;background:
+ radial-gradient(ellipse at 75% 60%,#30497545,transparent 46%),radial-gradient(ellipse at 22% 32%,#14605f40,transparent 48%),
+ radial-gradient(#709abb80 .7px,transparent 1px) 6px 14px/77px 83px,radial-gradient(#859daa66 .8px,transparent 1px) 3px 1px/121px 93px,
+ linear-gradient(90deg,#24405140 1px,transparent 1px) 0 0/48px 48px,linear-gradient(#24405140 1px,transparent 1px) 0 0/48px 48px,#071423}
+.atlas-space>svg{width:100%;height:100%;position:absolute;inset:0;pointer-events:none}
+.atlas-lanes{fill:none;stroke:#588194;stroke-width:2}
+.atlas-lanes .route-lit{stroke:#ffbd5f;stroke-width:3}
+.atlas .atlas-node{transform:translate(-50%,-50%);position:absolute;display:flex;flex-direction:column;border:none;background:transparent;gap:4px;box-shadow:none;padding:0;color:#f2f7fc}
+.atlas-node span{background:#071423;white-space:nowrap;font:700 13px/18px Consolas,monospace;padding:0 4px;border-radius:2px}
+.atlas-node i{font-size:1.4rem;background:#071423}
+.atlas-node .seal{width:36px;height:36px;border:1px solid #91b7ca;box-shadow:0 0 0 3px #081728}
+.atlas-node.your-node .seal{outline:2px dashed #79ffea;outline-offset:4px}
+.atlas-node[aria-pressed=true] span,.atlas-node:hover span{background:#ffcc73;color:#071423}
+.atlas-key b{color:#ffcc73}
+.atlas-focus,.atlas-company,.atlas-leader{background:var(--wash);padding:16px;gap:16px;align-items:flex-start;margin:14px 0}
+.atlas-focus>div,.atlas-company>div,.atlas-leader>div+div{flex:1 1 280px;min-width:0}
+.atlas-leg{padding:4px 0;border-bottom:1px solid var(--line)}
+.atlas-leg small{display:block}
+.atlas button.link-btn{padding:4px 1px;min-height:32px}
+.atlas-focus>div>.seal,.atlas-leader>div>.seal,.atlas-company>div>.seal{width:86px;float:left;margin:0 14px 6px 0}
+.atlas-focus p,.atlas-leader p{clear:both;padding-top:8px}
+.atlas-leader{border-left:6px solid var(--field)}
+.atlas-states,.atlas-firms{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.atlas .atlas-states button,.atlas .atlas-firms button,.atlas .atlas-pair button{font-size:14px;text-align:left;justify-content:flex-start;padding:7px}
+.atlas-firms button small{display:block;margin-top:4px}
+.atlas-states .seal,.atlas-firms .seal,.atlas-pair .seal{width:40px;flex:none}
+.atlas-facts,.atlas-deals{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,325px),1fr));gap:10px}
+.atlas-deals article{border-top:2px solid #629ca6;background:var(--wash);padding:14px}
+.atlas-deals article button:not(.link-btn){margin:6px 4px 0 0}
+.atlas-pair{display:flex;align-items:center;gap:10px;font-size:.9rem}
+.atlas-pair button{width:45%;flex:none}
+.atlas-pair .seal{width:28px}
+.council-face{background-image:url("assets/Council310.png");background-size:500% 300%;width:min(210px,100%);aspect-ratio:1;image-rendering:pixelated;border:2px solid #44657c}
+.firm-seal svg{width:60px}
+.state-pin .seal{width:30px}
+.atlas summary{cursor:pointer;color:#89e2d4;padding:10px 0}
+@media(max-width:990px){.atlas-states,.atlas-firms{grid-template-columns:repeat(3,minmax(0,1fr))}.atlas-scroll{max-height:490px}}
+@media(max-width:600px){.atlas-states,.atlas-firms{grid-template-columns:repeat(2,minmax(0,1fr))}.atlas .atlas-states button,.atlas .atlas-firms button{font-size:13px;padding:6px;gap:6px}.atlas-states .seal,.atlas-firms .seal{width:32px}.atlas-leader{padding:10px}.atlas-scroll{max-height:335px}.atlas-tools select{display:block}.atlas button:not(.atlas-node,.link-btn,.btn-primary){min-height:44px}.atlas-pair .seal{width:18px}.atlas-pair button{font-size:12px}.atlas .link-btn{min-height:38px}.atlas{scroll-margin-top:120px}}
+
+
+.drift310{float:right;width:min(48%,540px);margin:0 0 14px 18px;background:center/cover url("assets/Unregistered310.png");aspect-ratio:12/5;border-radius:5px}
+.pier-art{background-image:url("assets/Ports310.png");background-size:400% 200%;image-rendering:pixelated;width:118px;aspect-ratio:1;display:block}
+.pier-mark button{position:relative;padding:0;background:#091929}
+.pier-mark .seal{position:absolute;bottom:0;right:0;width:38px}
+.atlas-focus button .seal{width:34px}
+.atlas-focus .pier-art{float:left;margin:0 12px 10px 0}
+@media(min-width:1000px){.atlas-scroll{max-height:none}}
+@media(max-width:640px){.drift310{width:100%;float:none;margin:0 0 10px}.pier-art{width:84px}.pier-mark .seal{width:28px}.deck-head{flex-wrap:wrap}}

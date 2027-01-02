@@ -934,8 +934,8 @@ export const STARTER_LOOKS = {
 export function wreckProfile() {
   const profile = shipProfile({ frame:'petrel', sensors:'nav', hardpoints:'light', mission:'empty',
     bridge:'standard', drive:'standard', armor:'standard', reactor:'standard', hold:'standard', quarters:'standard'
-  }, { condition:28, label:'Petrel in decaying orbit', seed:'Kittiwake' });
-  return `<div class="orbit-art">${profile}<span>K_TT_WAKE &nbsp; / &nbsp; PETREL &nbsp; · &nbsp; T3</span></div>`;
+  }, { condition:28, label:'Petrel in decaying orbit', seed:'Derelict' });
+  return `<div class="orbit-art">${profile}<span>NO ID &nbsp; / &nbsp; PETREL &nbsp; · &nbsp; T3</span></div>`;
 }
 
 export function shipLook(ship) { return ship.design ?? STARTER_LOOKS[ship.templateId] ?? STARTER_LOOKS['old-corvette']; }

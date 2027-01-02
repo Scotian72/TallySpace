@@ -18,9 +18,7 @@ export const DERELICT_LORE = {
   shipClass: 'Petrel-class',
   gasGiant: 'Carrow',
   moon: 'Tessel',
-  plate: 'K_TT_WAKE',
-  trueName: 'Kittiwake',
-  summary: 'The Kittiwake began as a Whalom vessel. The Xeyvox defeated the Whalom 317 years ago. They fled and have never returned. The Free Fleet later refitted this hull. Two hundred years ago the Meridian War ended with the Free Fleet outnumbered and outbuilt. Their ships were better than the Union\'s, but there were never enough of them. The survivors left on the Long Withdrawal, out past the Shoals, and were never heard from again. The Patrol still flies the Union\'s colours.',
+  summary: 'The nameplate was cut away. The computer has no record of the ship’s name or registry. The hull matches a later Free Fleet refit. Two hundred years ago the Meridian War ended with the Free Fleet outnumbered and outbuilt. Their ships were better than the Union\'s, but there were never enough of them. The survivors left on the Long Withdrawal, out past the Shoals, and were never heard from again. The Patrol still flies the Union\'s colours.',
   classBlurb: 'The Petrel was the Free Fleet\'s workhorse: an 18-berth hull with modular bays that could be refit from survey ship to escort in days, armour so heavy Union crews called them "bricks", and the smallest hangar bay ever put on a ship. Old tech, but every bay can be swapped out.'
 };
 

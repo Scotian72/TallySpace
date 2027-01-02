@@ -110,6 +110,9 @@ function link(label, tab) {
   return `<button type="button" class="btn-secondary" data-action="goto-tab" data-arg="${tab}">${label}</button>`;
 }
 
+import {states,authority} from '../data/sovereigns.js';
+import {systemById as portIds} from '../data/systems.js';
+import {orbital,insignia} from './Heraldry.js';
 export class StationDeck {
   constructor(root, onGreeting) {
     this.root = root;
@@ -118,7 +121,7 @@ export class StationDeck {
     this.reset();
     root.innerHTML = `
       <header class="deck-head">
-        <div><h2></h2><p>Public deck</p></div>
+        <div class="pier-mark"></div><div><h2></h2><p>Public deck</p></div>
         <button type="button" data-action="goto-tab" data-arg="bridge">Back to Bridge</button>
       </header>
       <div class="deck-layout">
@@ -199,6 +202,8 @@ export class StationDeck {
       this.root.querySelector('h2').textContent = deck.name;
       this.root.querySelector('.deck-head p').textContent = deck.style.label + ' · ' + deck.deckName;
       this.root.style.setProperty('--port-ink', deck.style.accent);
+      const g=states[authority[portIds[s.ship.location].region]];
+      this.root.querySelector('.pier-mark').innerHTML=g?'<button data-action="atlas" data-arg="treaties|'+g.id+'" aria-label="'+g.name+' customs">'+orbital(g)+insignia(g,true)+'</button>':'';
       this.root.querySelector('.deck-window').innerHTML = portPanorama(deck.port);
       this.canvas.width = deck.plan[0].length * TILE;
       this.canvas.height = deck.plan.length * TILE;
@@ -319,7 +324,7 @@ export class StationDeck {
         : s.company.cash < pay ? 'Insufficient cash for the signing bonus.' : '');
       const boundary = jobBoundary(c);
       return `<li>
-        <div class="intel-person">${avatar(c, 46)}<div><strong>${esc(c.name)}</strong><span>${c.pronouns ? esc(pronounsOf(c).label) + ' · ' : ''}${esc(c.archetype)} · ${esc(role.name)} ${role.rating}</span></div></div>
+        <div class="intel-person">${avatar(c, 68)}<div><strong>${esc(c.name)}</strong><span>${c.pronouns ? esc(pronounsOf(c).label) + ' · ' : ''}${esc(c.archetype)} · ${esc(role.name)} ${role.rating}</span></div></div>
         ${c.pitch || c.rescueMemory ? `<p>${esc(c.pitch ?? c.personalHistory)}</p>` : ''}
         ${boundary ? `<p>${esc(boundary)}</p>` : ''}
         ${c.traits.length ? `<span>${esc(c.traits.join(' · '))}</span>` : ''}
@@ -427,7 +432,7 @@ export class StationDeck {
         line = person.greeting;
         if (person.company) offer = companyOffer(s, s.getDirectWorkView().find(({ id }) => id === person.company), { inOffice: true });
       }
-      const heading = `<div class="intel-person">${avatar({ ...(person.portrait ?? {}), name: person.name }, 80)}<div><h3 tabindex="-1">${esc(person.name)}</h3><p class="deck-room">${esc(person.room)}</p></div></div>`;
+      const heading = `<div class="intel-person">${avatar({ ...(person.portrait ?? {}), name: person.name }, 112)}<div><h3 tabindex="-1">${esc(person.name)}</h3><p class="deck-room">${esc(person.room)}</p></div></div>`;
       const roster = candidates.length ? `<ul class="deck-recruits">${this.recruitCards(candidates)}</ul>` : '';
       html = `${heading}<p>${esc(line)}</p>${actions ? `<div class="deck-actions">${actions}</div>` : ''}${roster}${offer}`;
     }

@@ -54,7 +54,7 @@ const MODULE_PRIORITY = ['cargo-pods', 'armor-plating', 'engine-tune', 'crew-ref
 //                     only fixes things when the ship can't launch. Used to
 //                     check that the game punishes bad play.
 export default class AutoplayBot {
-  constructor({ snapshot, seed, portWork = true, workPolicy = 'public', uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null, contact = null, demand = null, mining = null, territory = null, exerciseOutpost = false, exerciseYard = false, exerciseStation = false, exerciseColony = false, exerciseColonyTrade = false, exerciseHangar = false, exerciseRobotics = false, exerciseCareer = false, exerciseAcademy=false, exerciseFamily=false, exerciseDeep=false, exerciseBodies=false, exerciseRecon=false, exercisePursuit=false, exerciseSecurity=false, exerciseCabin=false, exerciseMail=false, exerciseForge=false, releaseOffers=false, exerciseFleetRadio = false, exerciseSpecialty = null, ignoreWreck = false }) {
+  constructor({ snapshot, seed, portWork = true, workPolicy = 'public', uniqueUiIds = [], style = 'careful', trade = true, copperheadSide = null, passOpportunities = false, cinder = null, contact = null, demand = null, mining = null, territory = null, exerciseOutpost = false, exerciseYard = false, exerciseStation = false, exerciseColony = false, exerciseColonyTrade = false, exerciseHangar = false, exerciseRobotics = false, exerciseCareer = false, exerciseAcademy=false, exerciseFamily=false, exerciseDeep=false, exerciseAtlas=false, exerciseBodies=false, exerciseRecon=false, exercisePursuit=false, exerciseSecurity=false, exerciseCabin=false, exerciseMail=false, exerciseForge=false, releaseOffers=false, exerciseFleetRadio = false, exerciseSpecialty = null, ignoreWreck = false }) {
     this.releaseOffers = releaseOffers;
     this.session = GameSession.fromSave(snapshot);
     this.session.rng.setState({ seed, state: seed });
@@ -62,6 +62,7 @@ export default class AutoplayBot {
     this.portWork = portWork;
     this.style = style;
     this.exerciseAcademy=exerciseAcademy;
+    this.exerciseAtlas=exerciseAtlas;
     this.exerciseFamily=exerciseFamily;
     this.exerciseRecon=exerciseRecon||exercisePursuit;
     this.exercisePursuit=exercisePursuit;
@@ -614,6 +615,10 @@ export default class AutoplayBot {
         .sort((a, b) => b.v - a.v)[0];
       if (applicant && this.act('HIRE_EXCHANGE', s.hireFromBoard(applicant.id, 'flagship')).ok) this.report.hires += 1;
       else if (best && this.act('HIRE', s.hireCrew(best.i)).ok) this.report.hires += 1;
+    }
+    if(this.exerciseAtlas && !this.triedCustoms && s.ship.location==='hollow-drift' && s.company.cash>1000){
+      this.triedCustoms=true;
+      if(this.act('RESERVE_LOAD',s.buyGoods('food',8)).ok)this.act('RESERVE_DELIVERY',s.supplyTreaty('ark-brador'));
     }
     if (!this.ignoreWreck && this.manageDerelict()) return;
     if (ship.yardWork) return;

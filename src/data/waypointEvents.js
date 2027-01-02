@@ -22,7 +22,7 @@ const heat = (s) => s.heat ?? 0;
 // Original signals heard on the Free Fleet band before answering the Long Road watch.
 export const ECHO_LINES = [
   'A handshake tone on a band nobody has used in two hundred years. It repeats three times and stops.',
-  'The same tone, then a string of numbers the Kittiwake\'s navigation core knows: a heading, out past the charts.',
+  'The same tone, then a string of numbers the derelict\'s navigation core knows: a heading, out past the charts.',
   'A voice this time, old recording or not, nobody can say: "Petrel, Petrel, this is Long Road. Porch light is on."',
   'The signal is stronger here, and closer. Whoever is sending it is listening for an answer.'
 ];
@@ -166,7 +166,7 @@ export const WAYPOINT_EVENTS = [
     pass: { hint: 'The signal goes quiet before you can answer or record it.',
       text: () => 'The old band falls silent. The log keeps only the time and frequency.' },
     title: () => 'A signal on an old band',
-    text: ({ s }) => `Halfway across ${s.ship.travelPlan ? 'the lane' : 'the dark'}, the Kittiwake's old comms core wakes up on its own. ${ECHO_LINES[Math.min(ECHO_LINES.length - 1, (s.echoes ?? []).length)]}`,
+    text: ({ s }) => `Halfway across ${s.ship.travelPlan ? 'the lane' : 'the dark'}, the derelict's old comms core wakes up on its own. ${ECHO_LINES[Math.min(ECHO_LINES.length - 1, (s.echoes ?? []).length)]}`,
     options: [
       { label: 'Answer with her old call sign', hint: 'Somebody might hear', effects: { echo: 'answered', morale: 3 }, text: () => 'You send it once, the way the logs say she used to. The band goes quiet. Then, very faintly, a single tone back.' },
       { label: 'Record it and stay silent', hint: 'Safer', effects: { echo: 'recorded' }, text: () => 'You record every second of it and keep your own transmitters cold.' }

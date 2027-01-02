@@ -144,6 +144,7 @@ import * as PirateProtection from './PirateProtection.js';
 import * as Apprentice from './Apprentice.js';
 import * as Processing from './Processing.js';
 import * as AccordDuty from './AccordDuty.js';
+import * as Council from './ClusterCouncil.js';
 import * as Accords from './Accords.js';
 import * as Diplomacy from './Diplomacy.js';
 import * as Street from './StreetWar.js';
@@ -245,6 +246,7 @@ export default class GameSession {
     this.surveyCharts = SurveyCharts.newSurveyCharts();
     this.uncharted = Uncharted.newUncharted();
     this.bodySurveys = {};
+    this.atlas = Council.restore(this);
     this.exploration = Deep.fresh();
     this.outposts = Outpost.newOutposts();
     this.designOffice = DesignOffice.newOffice();
@@ -580,6 +582,7 @@ export default class GameSession {
     SurveyExpeditions.restoreExpeditions(s, data.surveyCharts?.expeditions);
     s.development = Development.loadDevelopment(s, data.development);
     s.bodySurveys = Bodies.restore(s,data.bodySurveys);
+    s.atlas = Council.restore(s,data.atlas);
     s.exploration = Deep.restore(s,data.exploration);
     s.outposts = Outpost.loadOutposts(s, data.outposts, toCrew);
     s.designOffice = DesignOffice.loadOffice(s, data.designOffice);
@@ -698,6 +701,7 @@ export default class GameSession {
       surveyCharts: deepCopy(this.surveyCharts),
       uncharted: deepCopy(this.uncharted),
       bodySurveys: deepCopy(this.bodySurveys),
+      atlas: deepCopy(this.atlas),
       exploration: deepCopy(this.exploration),
       outposts: deepCopy(Outpost.saveOutposts(this.outposts)),
       designOffice: deepCopy(this.designOffice),
@@ -1215,6 +1219,8 @@ export default class GameSession {
   // Trade goods (engine/Trade.js).
   processingAction(action,kind,arg) { return Processing.processingAction(this,action,kind,arg); }
   accordDuty(...args){return AccordDuty.action(this,...args);}
+  supplyTreaty(id){return this.guard() ?? Council.supply(this,id);}
+  sellSurvey(key,mode){return this.guard() ?? Council.publish(this,key,mode);}
   accordAction(...args){return Accords.action(this,...args);}
   diplomacyAction(...args){return Diplomacy.action(this,...args);}
   streetAction(op,arg){return Street.action(this,op,arg);}
@@ -2633,9 +2639,9 @@ export default class GameSession {
   restoreDerelictComputer() { const g = this.guard(); if (g) return g; return this.derelictAction(Derelict.restoreComputer(this)); }
 
   // Fly her home. In the derelict start this is the win, like paying off the loan.
-  rescueDerelict() {
+  rescueDerelict(name) {
     const g = this.guard(); if (g) return g;
-    const r = Derelict.rescue(this);
+    const r = Derelict.rescue(this, name);
     if (!r.ok) return this.say(r.message, false);
     if (this.status === 'playing') {
       this.status = 'won';
@@ -2790,6 +2796,7 @@ export default class GameSession {
     Factions.factionDay(this);
     Powers.powerDay(this);
     Accords.tick(this);
+    Council.tick(this);
     Robotics.roboticsDay(this);
     if (docked) Yard.refreshShipMarket(this);
     if (this.shipOrder && day === this.shipOrder.readyDay) this.say(`The ${this.shipOrder.name} is finished at ${systemById[this.shipOrder.yard].short}. Dock there to take delivery.`);

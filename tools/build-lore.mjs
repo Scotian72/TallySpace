@@ -13,14 +13,14 @@ const groups = [
   ['Who enforces claims on a newly settled world?','First settlers','Regional navy','Treaty court','Nobody'],
   ['Which two powers are closest to war?']
  ]],
- ['The Ark and the Kittiwake',[
+ ['The Ark and the derelict',[
   ['How do we spell the human Ark’s name?'],
   ['Keep 2.7 million passengers, 3,500 years in stasis and arrival 163 years ago?','Yes','Revise'],
   ['Keep Golj Prime, Jupitos and Lyrit as the three human seats?','Yes','Revise'],
   ['What caused the human split?','Ark charter','Rationing','Religion','Trade embargo'],
   ['Were the Whalom driven out by the Xeyvox or a separate people called Xeyrox?','Xeyvox','Xeyrox','Disputed'],
-  ['Did anyone besides the Whalom crew the Kittiwake before it went dark?','Yes','No','Unknown'],
-  ['Who named the ship Kittiwake?','Original crew','Later salvagers','The player'],
+  ['Did anyone besides the Whalom crew the derelict before it went dark?','Yes','No','Unknown'],
+  ['Whose records might identify the shipbuilder?','Original crew','Later salvagers','The player'],
   ['Could a living Tikah recall the war 317 years ago?','Yes','No','Only in fragments'],
   ['What, if anything, should we see of the Whalom?','Sealed suit','Recovered portrait','No likeness']
  ]],
@@ -88,7 +88,7 @@ ${Object.entries(communities).map(([id,c])=>`<p><b>${peoples[id].name}</b><br>${
 <figure>${portrait('mubb','engineer',true,336)}<b>OUT OF FRAME</b><p>Six inches tall · enlarged view</p></figure></div>
 </section>
 <section><header>WORKSHOP</header><h2>Specialist frames</h2><p>Powered frames replace the utility allocation. The 20% total stays fixed. Running out of charge restores ${bonusText(frames.utility.bonus)}.</p><div class="grid" id="frames">${Object.entries(frames).slice(1).map(([id,f])=>`<figure>${portrait('mubb',id,false,96)}<b>${f.name}</b><small>${f.price.toLocaleString('en-US')} GT</small><small>${bonusText(f.bonus)}</small></figure>`).join('')}</div>
-<p>The Whalom appear in the Kittiwake’s records. Their likeness remains open for your story. The android here represents independent synthetics. Task robots use model ratings.</p></section>
+<p>The Whalom fled the cluster centuries ago. Their likeness remains open for your story. The android here represents independent synthetics. Task robots use model ratings.</p></section>
 <form id="questions"><header>AUTHOR’S COPY &nbsp; / &nbsp; OFFLINE</header><h2>Set the lore</h2><p>Skip anything. Use the last box in each section for corrections. This file tries to remember answers in this browser. Save a copy to move them between devices or send them back in chat.</p>
 ${questions}
 <label class="load">Load saved answers<input type="file" id="load" accept=".json"></label>

@@ -40,7 +40,7 @@ export function companyRooms(s){
       add(c,skiff?'bridge':post(c),duty(c),label(s),'crew-'+(c.personnelId??'i'+i));
   }
   if(docked&&!s.comeback.ashore&&s.derelict?.status==='adrift'&&here===DERELICT_RULES.station)
-    for(const [i,c] of s.derelict.crew.entries())add(c,'party',duty(c),'Kittiwake · Repair party','party-'+i);
+    for(const [i,c] of s.derelict.crew.entries())add(c,'party',duty(c),'Derelict · Repair party','party-'+i);
   const office=s.companyHq.active,atOffice=docked&&office?.port===here;
   const site=docked?s.outposts.projects[here]:null;
   const council=!!site?.station?.opened;
@@ -184,7 +184,7 @@ export function talk(s,member,topic){
     const {j,q}=top;
     const trip=s.roundTripCash(j,q);
     const window=repairMargin(s,q.days+trip.back);
-    const warning=window!==null&&window<=0?' This could cost us the Kittiwake.':'';
+    const warning=window!==null&&window<=0?' This could cost us the derelict.':'';
     return {...answer('I’d look at '+j.type+' to '+localName(j.destination)+'. '+q.chance+'% success, '+signed(q.margin)+' estimated outbound. '+money(trip.expected)+' cash after an empty return and seven days of bills. '+(trip.beforeSettlement<0?'We may run out of cash before payday.':trip.failed<0?'A failed job could leave us short.':'')+warning,'contracts','Review offer'),offer:j.id};
   }
   if(topic==='lead'){

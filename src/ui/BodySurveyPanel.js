@@ -48,7 +48,7 @@ export function fieldPanel(s,p,body,esc){
   const actions=report?(remaining?flight('collect','Collect '+(amount||'')+' '+goods+' · 1 fuel'):''):
     flight('crew','Crew survey · '+g.fuel+' fuel')+flight('probe','Launch probe · 1 fuel');
   return '<div class="field-panel"><div class="field-photo">'+fieldScene(g)+
-    '<b>'+names[body]+' · '+g.terrain+'</b></div><div class="field-data">'+data+price+
+    '<b>'+names[body]+' · '+g.terrain+'</b></div><div class="field-data">'+data+price+(report?'<button data-action="atlas" data-arg="research|">Survey exchange</button>':'')+
     (!remote&&actions?'<small>1 day round trip · '+s.ship.fuel+' fuel · '+v.probes+' probes aboard'+
       (expedition?.home?' · '+expedition.home.fuel+' fuel home':'')+'</small><div class="orbit-links">'+actions+'</div>':'')+
     (why?'<p class="subtext">'+esc(why)+'</p>':'')+'</div></div>'+candidate(s,v,esc,flight)+plantOrders(s,p,body,esc)+teamOrders(s,p,body,esc);

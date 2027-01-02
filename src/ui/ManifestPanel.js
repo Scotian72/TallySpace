@@ -4,7 +4,7 @@ import { systemById } from '../data/systems.js';
 export function manifestPanel(s) {
   if (s.derelict?.status === 'adrift') return `<aside class="panel">
     <h3>Free Fleet · Quartermaster rack</h3>
-    <p>The Kittiwake still reads wartime container seals. Recover her to earn 12% extra on standard freight, courier and emergency deliveries for three years, then 6%. A load back to your last port adds another 8 percentage points.</p>
+    <p>The derelict still reads wartime container seals. Recover her to earn 12% extra on standard freight, courier and emergency deliveries for three years, then 6%. A load back to your last port adds another 8 percentage points.</p>
     <p>Strip her or let her fall and the salvage syndicate ends its support. Flying the original skiff costs ${supportFee} GT per day. You keep 35% on ordinary board jobs after paying a licensed carrier to underwrite your load.</p></aside>`;
   if (launchSkiff(s)) return `<p class="panel">Unbonded skiff · ${supportFee} GT daily support while active. You keep 35% on ordinary board jobs. Replace this hull to trade on your own account.</p>`;
   const rack = quartermaster(s);

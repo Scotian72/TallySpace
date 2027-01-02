@@ -79,6 +79,8 @@ export function finalizeBotReport(report, session) {
   }), { paid: 0, completed: 0, failed: 0 });
   // Counted from the session's stats: ship history is capped and resets when you change ships.
   const st = session.stats;
+  report.publicDeliveryGT=session.atlas?.relief??0;
+  report.surveyRightsGT=session.atlas?.research??0;
   report.missionsSucceeded = st.missionsSucceeded - report.startStats.s;
   report.missionsPartial = st.missionsPartial - report.startStats.p;
   report.missionsFailed = st.missionsFailed - report.startStats.f;

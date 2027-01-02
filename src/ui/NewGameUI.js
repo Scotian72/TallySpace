@@ -47,8 +47,8 @@ export default class NewGameUI {
       <header class="setup-hero"><div>
         <div class="sector-line">TallySpace <i></i> Hollow Drift</div>
         <h1><span>The Derelict</span>${lettering()}</h1>
-        <p class="lead">You and your co-founder pooled your savings for a five-berth skiff. Above Tessel, a Whalom hull is falling out of orbit. The Free Fleet refitted her as a Petrel before ${esc(DERELICT_LORE.war)} ended. Get her flying and she’s yours.</p>
-      </div><img alt="A tiny yellow skiff approaches the scarred Kittiwake above Tessel at sunrise." src="assets/Tessel.png"></header>
+        <p class="lead">You and your co-founder pooled your savings for a five-berth skiff. Above Tessel, an unidentified cruiser is falling out of orbit. Someone cut off the nameplate and erased her registration. Get her flying and she’s yours.</p>
+      </div><img alt="A tiny yellow skiff approaches the scarred Derelict above Tessel at sunrise." src="assets/Tessel.png"></header>
       ${this.notice ? `<p class="warning" role="status">${esc(this.notice)}</p>` : ''}
       <form class="setup" id="derelict-setup">
         <section class="step panel">

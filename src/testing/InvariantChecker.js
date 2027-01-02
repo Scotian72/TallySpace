@@ -10,6 +10,7 @@ import { GOODS, GOOD_IDS, TRADE_RULES } from '../data/trade.js';
 import { FACTIONS, FACTION_IDS, CRISES, CRISIS_IDS } from '../data/factions.js';
 import { SERVICE_ROUTE, BID_TERMS } from '../data/serviceRoutes.js';
 import { serviceAccounts } from '../engine/ServiceRoutes.js';
+import {problems as cabinetProblems} from '../engine/ClusterCouncil.js';
 import { chainProblems } from '../engine/SupplyChain.js';
 import { assistanceProblems } from '../engine/CombatRelief.js';
 import { publicDistressProblems } from '../engine/PublicDistress.js';
@@ -195,7 +196,7 @@ export function runInvariantChecks(ctx) {
           failures.push('Unbacked captain offer '+k);
       }
     }
-    failures.push(...chainProblems(session), ...specialistProblems(session));
+    failures.push(...cabinetProblems(session), ...chainProblems(session), ...specialistProblems(session));
     failures.push(...fleetCommandProblems(session));
     failures.push(...assistanceProblems(session), ...publicDistressProblems(session));
     failures.push(...recoveryProblems(session), ...debtProblems(session), ...pursuitProblems(session), ...fittingProblems(session), ...miningProblems(session), ...industryProblems(session), ...businessProblems(session), ...expeditionProblems(session), ...unchartedProblems(session), ...bodyProblems(session), ...deepProblems(session), ...wageProblems(session));

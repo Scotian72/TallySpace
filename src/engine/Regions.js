@@ -1,6 +1,7 @@
 // Regions and jump gates: which region a station is in, whether a lane is a
 // gate jump, the company's transit licence, and the toll on each jump.
 // One licence covers every ship the company owns, fleet ships included.
+import {relief} from './Treaties.js';
 import { formatTallies } from '../currency.js';
 import { REGIONS, GATES, GATE_RULES as G } from '../data/regions.js';
 import { systemById } from '../data/systems.js';
@@ -38,7 +39,7 @@ export function gateToll(ship) {
 }
 export const tollFor = (s, from, to, ship = s.ship) => {
   const gate = gateBetween(from, to);
-  return gate && !gate.wild ? gateToll(ship) : 0;
+  return gate && !gate.wild ? Math.round(gateToll(ship)*(100-relief(s,from,to))/100) : 0;
 };
 
 // Cash check for a jump: the toll may not take you past the overdraft limit.

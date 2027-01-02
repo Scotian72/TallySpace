@@ -38,6 +38,7 @@ import {stations,mountDeck,jumpSection} from './DeckScenes.js';
 import {counter,lotControl,refreshLot} from './CargoCounter.js';
 import { previewOrders,orderConflicts } from './AccordDutyUI.js';
 import { pilotNotes,refreshPassage } from './PilotNotesUI.js';
+import {atlas,badge} from './Atlas.js';
 import { stamp } from './PixelStamps.js';
 import { MAP_LOOKUPS, searchMap } from './MapIndex.js';
 import { DEPARTMENTS, suitability, SUBJECTS } from '../engine/Professions.js';
@@ -650,6 +651,20 @@ export default class UIController {
   }
 
   dispatch(action, arg, target) {
+    if(action==='atlas'){
+      const [section,key]=arg.split('|');
+      this.reachView='atlas';this.atlasPage=section;this.atlasKey=key;
+      if(this.activeTab==='reach')this.onAction('render');
+      else this.showTab('reach');
+      const node=this.el('cluster-atlas')?.querySelector('.atlas-node[aria-pressed=true]');
+      if(node){
+        const pane=node.closest('.atlas-scroll');
+        pane.scrollLeft=node.offsetLeft-pane.clientWidth/2;
+        pane.scrollTop=node.offsetTop-pane.clientHeight/2;
+      }
+      this.el('cluster-atlas')?.scrollIntoView({block:'start'});
+      return;
+    }
     if(action.startsWith('room-'))return roomAction(this,action.slice(5),arg);
     if(action==='map-inspect'||action==='map-target'||action==='open-body'){
       const body=action==='open-body'?arg.split('|')[1]:'port';
@@ -2668,16 +2683,17 @@ export default class UIController {
     const call = adrift ? Derelict.recoveryForecast(s) : null;
     const lead = adrift ? `${money(call.parts)} parts · ${call.missing} crew short · ${call.days === null ? 'work stopped' : 'est. day ' + (s.day + call.days) + ' if supplied'}`
       : plan ? 'Check the passage report and advance time.' : `${s.activeCrew().length} fit · ${ship.optimalCrew} ideal · ${money(s.getMetrics().dailyBurn)}/day company costs`;
-    const status = adrift ? 'Recover the Kittiwake' : plan ? job?.type || 'Under way' : 'Choose your next run';
+    const status = adrift ? 'Recover the derelict' : plan ? job?.type || 'Under way' : 'Choose your next run';
     return `<section class="watch">
       <div class="watch-hull">${bridgeShip(ship, at.id)}
       <strong>${esc(ship.name)}</strong> <span> / ${esc(at.short)}</span>
-      ${this.assetButton('ship/flagship','Ship profile')}
+      ${this.assetButton('ship/flagship','Ship profile')}${badge(at.id)}
       ${canVisitDeck(s) ? '<button class="watch-btn" data-action="goto-tab" data-arg="deck">Walk the deck</button>' : ''}</div>
       <div class="watch-task"><small>BRIDGE &nbsp; / &nbsp; DAY ${s.day}</small><h2>${esc(status)}</h2>
         <div>${esc(lead)}</div>
         ${adrift ? '<button class="btn-primary" data-action="opening-derelict">Plan recovery</button>' : ''}
-        <button class="watch-btn" data-action="goto-tab" data-arg="crew">Crew roster</button></div>
+        <button class="watch-btn" data-action="goto-tab" data-arg="crew">Crew roster</button>
+        <button class="watch-btn" data-action="atlas" data-arg="map|">Cluster atlas</button></div>
       <div class="watch-work"><small>WORK DESKS</small>
         <div>${desk('surveyor','Survey') + desk('salvager','Salvage') + desk('shadow','Underworld')}
         <button class="watch-btn" data-action="goto-tab" data-arg="freight">Freight</button></div>
@@ -3110,7 +3126,7 @@ export default class UIController {
       }[d.status];
       const blocker = Derelict.computerBlocker(s);
       const core=Derelict.coreView(s);
-      const research=core?`<details><summary>Whalom systems · ${core.level} of 3 recovered</summary>
+      const research=core?`<details><summary>${core.level ? 'Whalom' : 'Unidentified'} systems · ${core.level} of 3 recovered</summary>
         <p>Only this hull can use the original governor. You can fly while the yard studies its records.</p>
         <p>${d.witnessDay!=null?esc(Derelict.account):'Drom Toruk at Bent Keel Yard in the Iron Choir remembers the withdrawal.'}
         ${!(d.core?.stage>=2)?' His testimony saves 12,000 GT on the drive tables.':''}</p>
@@ -3170,7 +3186,8 @@ export default class UIController {
 
     el.innerHTML = `
       <div class="panel derelict-head">
-        <div class="panel-head"><h2>The derelict</h2><span class="subtext">In orbit round ${esc(L.moon)}, a moon of ${esc(L.gasGiant)}, near ${esc(systemById[DERELICT_RULES.station].name)} · hull plate "${esc(L.plate)}"</span></div>
+        <div class="drift310" role="img" aria-label="Our skiff searches an unmarked cruiser above Tessel"></div>
+        <div class="panel-head"><h2>The derelict</h2><span class="subtext">In orbit round ${esc(L.moon)}, a moon of ${esc(L.gasGiant)}, near ${esc(systemById[DERELICT_RULES.station].name)} · nameplate removed · registry erased</span></div>
         <div class="derelict-timer ${left <= 10 ? 'derelict-timer--bad' : left <= 20 ? 'derelict-timer--warn' : ''}"><strong>${left}</strong> day${left === 1 ? '' : 's'} until her orbit decays (day ${d.deorbitDay})${d.boosted ? ' · orbit raised once' : ''}
           ${bar(left, { max: total, color: left <= 10 ? 'var(--bad)' : left <= 20 ? 'var(--warn)' : 'var(--good)' })}</div>
         <p class="subtext">Work: ${wf} points a day${atSite ? ' (your crew is helping while you\'re docked here)' : ''}. ${workLeft ? `About ${workLeft} points of work left on what she needs${wf ? `: roughly ${days} days at this rate, once the parts are aboard` : ''}.` : 'Nothing left to repair that she needs.'}${!job && workLeft && d.crew.length ? ' <strong>Buy required parts to resume work.</strong>' : ''}</p>
@@ -3184,7 +3201,7 @@ export default class UIController {
         <div><small>AFTER REPAIRS</small><strong>${cash === null ? 'Away' : money(cash)}</strong></div>
         <div><small>LAUNCH CREW</small><strong>${missing ? missing + ' short' : 'Ready'}</strong></div>
       </div>
-      <p class="subtext">${atSite ? 'Your two founders can work without hires. Hiring sooner speeds repairs but adds daily wages. ' : ''}Launch requires a full minimum crew. The Kittiwake has its own ${DERELICT_RULES.recoveryFuel} fuel. Skiff fuel stays with the skiff.</p>
+      <p class="subtext">${atSite ? 'Your two founders can work without hires. Hiring sooner speeds repairs but adds daily wages. ' : ''}Launch requires a full minimum crew. The derelict has its own ${DERELICT_RULES.recoveryFuel} fuel. Skiff fuel stays with the skiff.</p>
           <div class="panel"><h2>Equipment aboard</h2><p class="subtext">Sell it to pay for parts, or keep it for when she flies. Buyers come out from ${esc(systemById[DERELICT_RULES.station].short)}.</p>${salvage}</div>
       <div class="derelict-grid">
         <div class="panel"><h2>Systems</h2><p class="subtext">Parts sell at ${esc(systemById[DERELICT_RULES.station].short)} and, ${Math.round((1 - DERELICT_RULES.yardPartsDiscount) * 100)}% cheaper, at any shipyard. The party works the systems in this order.</p>${systemsHtml}</div>
@@ -3194,6 +3211,7 @@ export default class UIController {
             <p class="subtext">Assumes required parts bought here and ${days} days at current docked costs. Additional hires cost extra.</p>`}
             <p>Shipboard pay · ${money(wages)}/day ${missing ? `before ${missing} more hire${missing === 1 ? '' : 's'}` : ''}</p>
             <ul class="derelict-check">${checklist}</ul>
+            ${rescueBlocker?'':'<label>First registration <input id="first-registry" type="text" maxlength="24" placeholder="Name your ship or leave blank"></label>'}
             <button type="button" class="btn-primary" data-action="derelict-rescue" ${rescueBlocker || s.isOver ? 'disabled' : ''}>Take her out of orbit</button>${rescueBlocker ? `<p class="subtext">${esc(rescueBlocker)}</p>` : ''}
             <p class="subtext">Or give up on her: strip what's worth taking and sell it now for ${money(Derelict.scrapValue(s, 'strip'))}. If her orbit decays first, the party gets off with ${money(Derelict.scrapValue(s, 'deorbit'))} in scrap.</p>
             <p>Cash after scrapping now <strong>${money(s.company.cash + Derelict.scrapValue(s) - evacuation.severance)}</strong>. You keep the skiff and give up the Petrel.${evacuation.returning.length ? ' Returning aboard · ' + esc(evacuation.returning.map((c) => c.name).join(', ')) + '.' : ''}${evacuation.released.length ? ' Staying at the Drift · ' + esc(evacuation.released.map((c) => c.name).join(', ')) + ' (' + money(evacuation.severance) + ' severance).' : ''}</p>
@@ -4305,9 +4323,9 @@ export default class UIController {
 
     this.el('panel-ship').innerHTML = `
       ${manifestPanel(s)}
-      ${bay ? `<section class="panel hangar-controls" aria-label="Kittiwake hangar">
+      ${bay ? `<section class="panel hangar-controls" aria-label="Derelict hangar">
         <div class="panel-head"><h2>Hangar</h2>${bay.state === 'berthed' ? this.assetButton('bay/flagship/skiff', 'Skiff profile') : ''}<span class="subtext">${bay.state === 'berthed' ? '1/1 berth occupied' : 'Berth open'}</span></div>
-        <p>${bay.state === 'empty' ? 'The skiff was sold.' : `<strong>${esc(bay.name)}</strong> · ${bay.state === 'berthed' ? 'aboard the Kittiwake' : bay.port
+        <p>${bay.state === 'empty' ? 'The skiff was sold.' : `<strong>${esc(bay.name)}</strong> · ${bay.state === 'berthed' ? 'aboard '+esc(s.ship.name) : bay.port
           ? `${bay.underway ? 'en route to' : 'docked at'} ${esc(systemById[bay.port].name)}` : 'away from the company'}`}</p>
         ${bay.state!=='empty'?`<p class="subtext">${SKIFF.minCrew} crew minimum · ${SKIFF.cargoCapacity} base hold · ${Math.round(SKIFF.contractScale*100)}% base contract rate. Check actual job pay before assigning a regular watch.</p>
         ${skiffBook?`<p>Skiff receipts ${money(skiffBook.income)} · costs ${money(skiffBook.costs)} · <strong class="${skiffBook.income<skiffBook.costs?'warning':'good'}">${signed(skiffBook.income-skiffBook.costs)} lifetime operating net</strong></p>`:''}
@@ -6284,13 +6302,13 @@ export default class UIController {
       ${r.history.length ? `<ul class="fleet-reports">${r.history.slice(0, 5).map((h) => `<li>${esc(h)}</li>`).join('')}</ul>` : ''}
     </div>`;
     const newsHtml = (s.reach.news ?? []).slice(0, 12).map((n) => `<li class="news news--${n.tone}"><span class="subtext">Day ${n.day}</span> ${esc(n.text)}</li>`).join('');
-    const pages = {profiles:'Profiles',ports:'Ports',powers:'Factions',news:'News',firms:'Companies'};
+    const pages = {profiles:'Profiles',atlas:'Cluster atlas',ports:'Ports',powers:'Local powers',news:'News',firms:'Companies'};
     const page = this.reachView ?? 'profiles';
     const nav = Object.entries(pages).map(([key,label]) =>
       `<button type="button" data-action="reach-view" data-arg="${key}" aria-pressed="${key===page}">${label}</button>`).join('');
     this.el('panel-reach').innerHTML = `
       <nav class="reach-switch" aria-label="Regional intelligence">${nav}</nav>
-      ${page==='profiles' ? profilesPanel(s, this.intelProfile) : page==='ports' ? `
+      ${page==='atlas'?atlas(s,this.atlasPage,this.atlasKey):page==='profiles' ? profilesPanel(s, this.intelProfile) : page==='ports' ? `
       <div class="panel">
         <div class="panel-head"><h2>${icon('route')} Charted regions</h2>
           <label>Region <select data-action="region-directory"><option value="" ${select ? '' : 'selected'}>All charted regions</option>

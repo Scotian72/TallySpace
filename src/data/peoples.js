@@ -70,8 +70,8 @@ export const peoples = {
     regions:[]
   },
   whalom: {
-    name:'Whalom', form:'Historical record', example:'Kittiwake · hull record',
-    history:'Defeated by the Xeyvox 317 years ago, the Whalom fled the cluster. Nobody has seen them since. The Free Fleet later refitted one of their hulls as the Kittiwake before the Meridian War ended 200 years ago.',
+    name:'Whalom', form:'Historical record', example:'Evacuation archive',
+    history:'Defeated by the Xeyvox 317 years ago, the Whalom fled the cluster. Nobody has seen them since. Wrecks from the evacuation may still be adrift.',
     work:'No living recruits or verified accounts of their abilities. The ship carries a later Free Fleet name.',
     regions:[]
   }

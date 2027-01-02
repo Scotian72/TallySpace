@@ -1,3 +1,5 @@
+import {livery} from './Heraldry.js';
+import {majors} from '../data/sovereigns.js';
 import { peoples, localPeople } from '../data/peoples.js';
 import { COMPANY_BY_ID, COMPANIES, COMPANY_TIERS } from '../data/companies.js';
 import { GATES, REGIONS } from '../data/regions.js';
@@ -186,6 +188,7 @@ function companyLedger(s, id, operation) {
 
 function companyProfile(s, company, factions) {
   const operation = carrierOperation(s, company.id);
+  const mark=majors.find(m=>m.id===company.id);
   const route = DEMAND_ROUTES.find(({ id }) => operation?.route === id);
   const knownRoute = route && [route.from, route.to].every((id) => chartKnown(s, systemById[id].region));
   const branches = carrierBranches(s, company.id).filter((id) => chartKnown(s, systemById[id].region));
@@ -193,7 +196,7 @@ function companyProfile(s, company, factions) {
   const faction = factions.find(({ id }) => id === s.factionOf(company.home));
   const update = knownRoute ? s.demand[route.id].competition.update : null;
   const services = company.types.length ? company.types.join(', ') : 'See the local contract board';
-  return `<div class="intel-person">${named ? avatar({ name: named }, 70) : icon('yard')}<div><h3>${esc(company.name)}</h3><p class="subtext">${esc(company.industry)} · ${esc(COMPANY_TIERS[operation?.tier ?? company.tier].label)}${named ? ` · ${esc(named)}` : ''}</p></div></div>
+  return `<div class="intel-person">${mark?'<span class="firm-seal">'+livery(mark)+'</span>':''}${named ? avatar({ name: named }, 70) : mark?'':icon('yard')}<div><h3>${esc(company.name)}</h3><p class="subtext">${esc(company.industry)} · ${esc(COMPANY_TIERS[operation?.tier ?? company.tier].label)}${named ? ` · ${esc(named)}` : ''}</p></div></div>
     ${company.id === 'marrow' ? `<p>${esc(RIVAL.founded)}</p>` : ''}
     <p>Registered in ${chart(company.home, port(company.home))}, ${profileLink('region', systemById[company.home].region, REGIONS[systemById[company.home].region].name)}.
     ${faction ? `Port authority ${profileLink('faction', faction.id, faction.name)}.` : ''}</p>

@@ -303,7 +303,7 @@ export function dropLostRack(s, bay) {
 function refitBlocker(s) {
   if (!s.ship.hangar) return 'The flagship needs a compatible hangar.';
   if (s.ship.hangar.refit) return 'The flight deck is already fitted.';
-  if (!atYard(s)) return 'Dock the Kittiwake at a shipyard for the flight-deck refit.';
+  if (!atYard(s)) return 'Dock the derelict at a shipyard for the flight-deck refit.';
   if (s.company.cash < DECK_RULES.price) return 'The account cannot cover the refit.';
   return null;
 }

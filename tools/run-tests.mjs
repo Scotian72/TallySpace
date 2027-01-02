@@ -4767,7 +4767,7 @@ test('FC11 a recovery lead moves and an ignored case can go cold', () => {
   assert.deepEqual(fleetInvariants(g), []);
 });
 
-test('FC12 the Kittiwake carries the original skiff through a saved voyage and can deploy it again', () => {
+test('FC12 the derelict carries the original skiff through a saved voyage and can deploy it again', () => {
   let g = newHangarGame();
   const stored = g.ship.hangar.stored;
   assert.equal(g.getHangarView().state, 'berthed');
@@ -4810,7 +4810,7 @@ test('FC12 the Kittiwake carries the original skiff through a saved voyage and c
   assert.deepEqual(fleetInvariants(g), []);
 });
 
-test('FC13 old Kittiwake saves and shipyard trade-ins preserve the skiff hull', () => {
+test('FC13 old Derelict saves and shipyard trade-ins preserve the skiff hull', () => {
   let g = newHangarGame();
   const raw = g.toSave();
   const { name, registry, templateId, hullClass } = raw.ships[0].hangar;
@@ -19642,7 +19642,7 @@ test('LOSS2 the berthed launch evacuates the founders and the other crew have in
   assert.ok(g.company.crew.some(c => c.isPartner));
   assert.equal(g.stats.flagshipsLost,1);
   const c = g.crewDisasters.cases[0];
-  assert.equal(c.name,'Kittiwake');
+  assert.equal(c.name,'Unregistered cruiser');
   assert.equal(c.people.length,6);
   assert.equal(c.due,g.day+5);
   assert.ok(c.people.some(row=>row.fate==='dead'));
@@ -25343,6 +25343,132 @@ test('CPX2 specialist terms are capped, funded and locked at booking across relo
   g.resolveContract('SUCCESS');
   assert.equal(g.specialistWork.reservation,null);
   assert.ok(g.ship.captain.profession.practice.research>0);
+});
+
+test('ATL1 all governments, companies, flags, leaders and charters resolve to real regional records',async()=>{
+  const {governments,authority,agreements}=await import('../src/data/sovereigns.js');
+  const {firms,sourcesFor}=await import('../src/engine/ClusterCouncil.js');
+  const {jurisdiction,routes,relation}=await import('../src/engine/Treaties.js');
+  const {systems,systemById:ports,laneDays}=await import('../src/data/systems.js');
+  const {insignia,livery,portrait}=await import('../src/ui/Heraldry.js');
+  assert.equal(Object.keys(authority).length,28);
+  assert.equal(new Set(governments.map(g=>g.id)).size,15);
+  for(const fn of [insignia,portrait])assert.equal(new Set(governments.map(g=>fn(g))).size,15);
+  assert.equal(new Set(firms.map(m=>m.id)).size,30);
+  assert.equal(new Set(firms.map(m=>livery(m))).size,30);
+  for(const m of firms)assert.ok(m.name&&m.state&&firms.filter(k=>k.sector===m.sector).length===5);
+  for(const g of governments){
+    assert.equal(jurisdiction(systems.find(p=>p.settledWorld===g.capital).id),g.id);
+    for(const h of governments)if(g!==h)assert.ok(relation(g.id,h.id));
+    assert.ok(sourcesFor[g.id].length);
+    for(const path of sourcesFor[g.id]){
+      let days=2;
+      for(const [i,stop] of path.stops.entries()){
+        if(!i)continue;
+        const a=ports[path.stops[i-1]],b=ports[stop];
+        assert.ok(a.connectedSystems.includes(b.id));
+        days+=laneDays(a,b);
+      }
+      assert.equal(days,path.days);assert.ok(days<=40);
+    }
+  }
+  for(const t of agreements)assert.ok(routes[t.id].length,t.id);
+});
+test('ATL2 partial reserve supplies clear the hold and treasury once and post a captain finance receipt',async()=>{
+  let g=newDerelictGame({tiered:true});
+  const a=g.atlas.offices.ark;
+  assert.ok(!g.supplyTreaty('ark-brador').ok);
+  assert.ok(g.buyGoods('food',3).ok);
+  const cash=g.company.cash,budget=a.cash,stats=g.stats.lifetime.tradeSell;
+  assert.ok(!g.supplyTreaty('awe-mulos').ok);
+  assert.ok(g.supplyTreaty('ark-brador').ok);
+  assert.equal(g.company.cash-cash,budget-a.cash);
+  assert.equal(g.stats.lifetime.tradeSell-stats,budget-a.cash);
+  assert.equal(a.store,15);assert.ok(!g.market.hold.food);
+  assert.equal(g.atlas.deals['ark-brador'].until,0);
+  g=roundTrip(g);assert.equal(g.atlas.deals['ark-brador'].progress,3);
+  assert.ok(g.buyGoods('food',8).ok);
+  assert.ok(g.supplyTreaty('ark-brador').ok);
+  assert.equal(g.market.hold.food.qty,3);
+  assert.ok(!g.supplyTreaty('ark-brador').ok);
+  assert.equal(g.atlas.deals['ark-brador'].until,181);
+});
+test('ATL3 a certificate discounts the real crossing both ways, never bypasses transit, expires and can be frozen',async()=>{
+  const {gateBlocker,tollFor,gateToll}=await import('../src/engine/Regions.js');
+  const g=newHangarGame(),a='kejik-gate',b='lantern-gate';
+  assert.ok(g.buyGoods('food',8).ok&&g.supplyTreaty('ark-brador').ok);
+  const s=roundTrip(g);s.ship.location=a;
+  assert.ok(gateBlocker(s,a,b));
+  s.gateLicence=true;
+  const base=gateToll(s.ship),q=Math.round(base*.8);
+  assert.equal(tollFor(s,a,b),q);assert.equal(tollFor(s,b,a),q);
+  assert.equal(tollFor(s,'arclight-yard','latchkey-d'),base);
+  const d=s.atlas.deals['ark-brador'];d.hold=12;assert.equal(tollFor(s,a,b),base);
+  s.day=181;assert.equal(tollFor(s,a,b),base);
+  s.day=12;const cash=s.company.cash;
+  assert.equal(s.launch({to:b,baseDays:1}).toll,q);
+  assert.equal(cash-s.company.cash,q);
+});
+test('ATL4 old and malformed saves repair cabinets, references and transit cargo without resetting earned rights',async()=>{
+  const s=newDerelictGame(),raw=s.toSave();
+  delete raw.atlas;
+  const g=GameSession.fromSave(raw);
+  assert.deepEqual(g.atlas,s.atlas);
+  const bad=g.toSave();
+  bad.atlas.offices.ark.cash=500000;
+  bad.atlas.offices.ark.store=-2;
+  bad.atlas.deals['ark-brador'].until=1e12;
+  bad.atlas.flights=[null,{deal:'__proto__',to:'ark'},{deal:'ark-brador',from:'fake',to:'brador',units:2,arrive:5}];
+  assert.deepEqual(GameSession.fromSave(bad).atlas,s.atlas);
+});
+test('ATL5 dated survey rights use one buyer, one report, one payment and no immediate re-sale',async()=>{
+  const s=newDerelictGame({tiered:true}),key='hollow-drift|moon';
+  assert.ok(s.surveyBody('crew','hollow-drift','moon').ok);
+  assert.ok(!s.sellSurvey(key,'open').ok);
+  s.day=11;
+  const g=roundTrip(s),h=roundTrip(s);
+  const base=g.company.cash,budget=g.atlas.offices.ark.cash;
+  assert.ok(g.sellSurvey(key,'open').ok);
+  assert.ok(h.sellSurvey(key,'sealed').ok);
+  assert.equal(h.company.cash-base,Math.round((g.company.cash-base)*1.7));
+  assert.equal(budget-h.atlas.offices.ark.cash,h.company.cash-base);
+  assert.equal(g.atlas.deals['ark-awe'].trust,h.atlas.deals['ark-awe'].trust+2);
+  assert.ok(!roundTrip(g).sellSurvey(key,'sealed').ok);
+  assert.ok(!roundTrip(h).sellSurvey(key,'open').ok);
+});
+test('ATL6 no treasury teleports public cargo. In-flight shipments survive reload and settle exactly once',async()=>{
+  const {tick,problems}=await import('../src/engine/ClusterCouncil.js');
+  const s=newDerelictGame();s.day=29;tick(s);
+  const f=s.atlas.flights.find(x=>x.to==='ark');
+  assert.ok(f&&f.arrive>30);
+  const g=roundTrip(s);assert.deepEqual(g.atlas,s.atlas);
+  const a=g.atlas.offices.ark,n=a.store;
+  while(g.day<f.arrive-1){g.day++;tick(g);}
+  assert.equal(a.store,n);g.day++;tick(g);tick(g);
+  assert.equal(a.store,n+f.units);assert.deepEqual(problems(g),[]);
+});
+test('ATL7 a reserve desk refuses cargo when blocked, cash exhausted, storage full or charter suspended',async()=>{
+  const s=newDerelictGame();s.buyGoods('food',8);
+  const a=s.atlas.offices.ark,id='ark-brador';
+  const reject=()=>{const cash=s.company.cash;assert.ok(!s.supplyTreaty(id).ok);assert.equal(s.company.cash,cash);assert.equal(s.market.hold.food.qty,8);};
+  a.store=24;reject();a.store=6;a.cash=0;reject();a.cash=52000;
+  s.atlas.deals[id].hold=30;reject();s.atlas.deals[id].hold=0;
+  s.ship.travelPlan={to:'kejik-gate'};reject();
+});
+test('ATL8 recovery honours the first registration, including a blank or custom name, and preserves legacy names',async()=>{
+  const {DERELICT_SYSTEMS,DERELICT_RULES}=await import('../src/data/derelict.js');
+  const g=newDerelictGame();g.company.cash=500000;
+  for(const [id,sys] of Object.entries(DERELICT_SYSTEMS))if(sys.required)g.derelict.systems[id]={parts:true,work:sys.work};
+  while(g.derelict.crew.length+g.company.crew.length<DERELICT_RULES.crewToFly){
+    if(!g.company.availableCrew.length)g.generateRecruitmentPool();
+    assert.ok(g.hireToParty(0).ok);
+  }
+  assert.ok(!g.rescueDerelict('***').ok);
+  assert.ok(g.rescueDerelict('  Blue  Harbour ').ok);
+  assert.equal(roundTrip(g).ship.name,'Blue Harbour');
+  assert.ok(g.ship.historyLog.some(l=>l.includes('Blue Harbour')));
+  const s=newHangarGame();assert.equal(s.ship.name,'Unregistered cruiser');
+  s.ship.name='Legacy name';assert.equal(roundTrip(s).ship.name,'Legacy name');
 });
 
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });
