@@ -1,3 +1,4 @@
+import { captainPlan, practice } from './Professions.js';
 import { lesson } from './Academy.js';
 import { CAREER_RULES as RULES, TRAINING_PORTS, SERVICE_DUTIES, newCareer } from '../data/crewCareer.js';
 import { RESCUE_DUTIES } from '../data/fleetCommand.js';
@@ -183,6 +184,9 @@ export function dutyGoal(p) {
 
 export function jobExperience(s, crew, ship, contract, result, actor, grant, { toLog = true, shipId = 'flagship', duty = contract.type, label = contract.type, scale = 1, skill } = {}) {
   const rules = CONTRACT_TYPES[contract.type] ?? CONTRACT_TYPES.Freight;
+  const plan=duty===contract.type?captainPlan(s,contract.type,ship):null;
+  if(plan&&ship.captain.isFit&&crew.includes(ship.captain)&&!(actor===ship.captain&&rules.skill===plan.key))
+    practice(ship.captain,plan.key,result==='SUCCESS'?6:3);
   const trial=s.legacy?.trial;
   if(trial && !s.legacy.judged && trial.length<5 && ship.captain?.isPartner &&
     crew.includes(ship.captain) && ['SUCCESS','PARTIAL','FAILURE'].includes(result)){

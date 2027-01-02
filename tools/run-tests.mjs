@@ -25297,6 +25297,54 @@ test('PPL7 only humans earn five percent extra effort when cross-training',async
   }
 });
 
+test('CPX1 every contract has a preparation role, and the lead and captain contribute separately',async()=>{
+  const {captainPlan,SUBJECTS}=await import('../src/engine/Professions.js');
+  const {CONTRACT_TYPES}=await import('../src/data/rules.js');
+  const s=newFlightDeckGame(),c=s.ship.captain;
+  s.setupChoices.tiered=true;
+  for(const type of Object.keys(CONTRACT_TYPES)){
+    const plan=captainPlan(s,type);
+    assert.ok(plan&&Object.hasOwn(SUBJECTS,plan.key),type);
+    assert.ok(plan.points>=-5&&plan.points<=5);
+  }
+  const j=s.getCommissionOffers().find(x=>x.type==='Survey');
+  c.profession.marks.research=10;
+  const low=s.getContractQuote(j);
+  c.profession.marks.research=90;
+  const high=s.getContractQuote(j);
+  assert.equal(low.actor,high.actor);
+  assert.equal(high.chance-low.chance,8);
+  assert.equal(high.preparation.key,'research');
+  assert.equal(high.preparation.points,4);
+  assert.equal(s.getSuccessChance(j),high.chance);
+  c.injuredDays=1;
+  assert.equal(s.getContractQuote(j).preparation.rating,0);
+  s.setupChoices.tiered=false;
+  assert.equal(captainPlan(s,j.type),null);
+});
+
+test('CPX2 specialist terms are capped, funded and locked at booking across reloading and retraining',()=>{
+  const s=newFlightDeckGame();s.setupChoices.tiered=true;
+  const ask=n=>{
+    s.ship.captain.profession.marks.research=n;
+    return s.getCommissionOffers().find(j=>j.type==='Survey');
+  };
+  const base=ask(50),low=ask(0),high=ask(100);
+  assert.equal(low.payout,Math.round(base.payout*.97));
+  assert.equal(high.payout,Math.round(base.payout*1.03));
+  assert.ok(high.notes.some(x=>x.includes('Field study')));
+  assert.ok(s.acceptContract(high.id).ok);
+  const g=roundTrip(s),job=g.ship.activeContract;
+  assert.equal(g.specialistWork.accounts[high.commission.region+'/surveyor'].balance,high.fund-high.commission.reserved);
+  const locked=g.getContractPayout(job);
+  g.ship.captain.profession.marks.research=0;
+  assert.equal(g.getContractPayout(job),locked);
+  assert.equal(job.payout,high.payout);
+  g.resolveContract('SUCCESS');
+  assert.equal(g.specialistWork.reservation,null);
+  assert.ok(g.ship.captain.profession.practice.research>0);
+});
+
 test('UI modules load without errors', () => { assert.deepEqual(uiLoadErrors, []); });
 
 test('PH1 the lender needs a registered sighting, collectible collateral, and a finite budget', () => {

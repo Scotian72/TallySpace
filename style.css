@@ -3003,3 +3003,19 @@ button.ops-row:hover {border-color:var(--accent)}
 .watch-species small{display:inline-block;color:#c2cee7;margin-left:10px;font-size:14px}
 .watch-species p{font:16px/1.38 system-ui;color:#e4edf7;margin:4px 0 0}
 @media(max-width:650px){.watch-species>div:first-child{flex-direction:column}.watch-species .avatar{width:64px;height:64px}.watch-species small{display:block;margin:0}.watch-title{font-size:15px}.watch-species{gap:10px}.watch-species p{font-size:15px}}
+
+/* Illustrated field plates. The roster grid shares one image on both founders. */
+.cluster-art{display:block;aspect-ratio:342/468;background:url("assets/ClusterPortraits.png") no-repeat;background-size:423.39% auto;image-rendering:pixelated}
+.people-id .cluster-art{flex:0 0 32%;max-width:164px;outline:1px solid #4fa6aa}
+.pimi-workshop{margin:12px 0;aspect-ratio:3/2;background:url("assets/PimiWorkshop.png") center/contain no-repeat;image-rendering:pixelated}
+.species-picker{margin:0 0 7px}
+.species-picker summary{font-weight:bold;color:#ffcb7b;cursor:pointer;padding:10px 0}
+.cluster-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;max-width:620px}
+.cluster-grid button{background:#071528;color:#d3eeef;padding:2px;min-width:0;border:1px solid #3e647b;border-radius:2px}
+.cluster-grid button span:last-child{display:block;padding:.38em 0;font:bold 1rem Consolas,monospace}
+.cluster-grid button[aria-pressed=true]{box-shadow:0 0 0 2px #ffc265;background:#ffc265;color:#091827}
+.cluster-grid button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.cluster-grid button:hover{border-color:#ffe2ac}
+.cluster-choice{color:#9bf4e6;font-weight:bold;margin:1rem 0 .25rem}
+@media(max-width:560px){.cluster-grid{gap:6px}.cluster-grid button span:last-child{font-size:clamp(.66rem,3vw,.85rem)}}
+@media(max-width:360px){.cluster-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}

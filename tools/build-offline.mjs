@@ -25,7 +25,9 @@ const css = '<link rel="stylesheet" href="./style.css" />';
 const entry = '<script type="module" src="./src/main.js"></script>';
 const template = read('index.html');
 if (!template.includes(css) || !template.includes(entry)) throw Error('Check HTML entry points');
-const html = template.replace(css,() => '<style>\n'+read('style.css')+'\n</style>')
+const sheet=read('style.css').replace(/assets\/(ClusterPortraits|PimiWorkshop)\.png/g,
+  file=>'data:image/png;base64,'+fs.readFileSync(file).toString('base64'));
+const html = template.replace(css,() => '<style>\n'+sheet+'\n</style>')
   .replace(entry,() => '<script>\n{\nconst imports = '+JSON.stringify(imports).replaceAll('<','\\u003c')+';\n'+
     'for(const name in imports) imports[name] = URL.createObjectURL(new Blob([imports[name]],{type:"text/javascript"}));\n'+
     'const map = document.createElement("script"); map.type="importmap"; map.textContent=JSON.stringify({imports}); document.head.append(map);\n'+

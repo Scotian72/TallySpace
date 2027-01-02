@@ -1,3 +1,5 @@
+import { formatTallies } from '../currency.js';
+import { captainPlan } from './Professions.js';
 import { businessCycle } from './BusinessCycle.js';
 import { COMPANIES, COMPANY_BY_ID, COMPANY_CARRIERS } from '../data/companies.js';
 import { BUSINESS } from '../data/companyEconomy.js';
@@ -254,6 +256,18 @@ export function commissionOffers(s, fullOnly = false) {
         const target = type === 'Mining' ? 6500 + job.durationDays*3800 + job.risk*55 : 0;
         job.payout = Math.min(fund.capacity,Math.max(target,Math.round(job.payout*1.55)));
         job.notes.push('Success only · No advance, partial pay or extra bonus');
+      }
+      // Quote once, before the customer reserves the whole payment. No
+      // late re-pricing if the captain is injured or relieved in flight.
+      const plan=captainPlan(s,type);
+      if(plan&&!partner&&ship.templateId!=='skiff'){
+        const adjustment=Math.round((plan.rating-50)*0.6)/10;
+        const quoted=Math.min(fund.capacity,Math.round(job.payout*(1+adjustment/100)));
+        const change=quoted-job.payout;
+        if(change&&quoted>0&&job.payout<=fund.capacity){
+          job.payout=quoted;
+          job.notes.push(plan.label+' '+plan.rating+'/100 · '+(change>0?'+':'')+formatTallies(change)+' included');
+        }
       }
       const reserved = atRisk ? job.payout : Math.ceil(job.payout * (1.1 + Math.max(rules.salvageBonus ?? 0, rules.strike?.bonus ?? 0)));
       return [{ ...job, id: `SW-${origin.id}-${kind}-${cycle}-${slot}${atRisk ? '-full' : ''}`, expiryDay: (cycle + 1) * SPECIALIST_ROTATION_DAYS,

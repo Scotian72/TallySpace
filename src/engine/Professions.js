@@ -100,6 +100,25 @@ export function practice(c,k,n){
   p.practice[k]=units%100;
   p.marks[k]=clamp(p.marks[k]+Math.floor(units/100));
 }
+// A watch lead executes the job. The captain prepares one distinct part
+// of the voyage, even when another crew member leads the work.
+const preparation={
+  Freight:['logistics','Cargo plan'], Passenger:['diplomacy','Passenger liaison'],
+  'Emergency Delivery':['medicine','Triage'], Escort:['piloting','Formation flying'],
+  Survey:['research','Field study'], Scouting:['signals','Passive scan'],
+  Prospecting:['geology','Ore assay'], Mining:['geology','Site grading'],
+  'Salvage Lead':['rescue','Wreck safety'], Scrapping:['fabrication','Parts grading'],
+  'Bounty Hunt':['boarding','Capture plan'], Smuggling:['negotiation','Port contacts'],
+  Piracy:['piloting','Intercept course']
+};
+export function captainPlan(s,type,ship=s.ship){
+  const captain=ship.captain;
+  if(!s.setupChoices?.tiered||!captain||!Object.hasOwn(preparation,type))return null;
+  const [key,label]=preparation[type];
+  const rating=captain.isFit?effective(captain,key):0;
+  return {captain:captain.name,key,label,rating,points:(rating-50)/10};
+}
+
 export function bargain(crew,captain){
   const speaker=crew.find(c=>c.isFit && c.post==='negotiator')??(captain?.isFit?captain:null);
   if(!speaker)return {speaker:null,bonus:0};

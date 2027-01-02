@@ -1,5 +1,6 @@
 import { captainArchetypes } from '../data/captainArchetypes.js';
 import { peoples } from '../data/peoples.js';
+import {founderGallery,highlightGallery} from './ClusterArt.js';
 import {bonusText,communities} from '../data/communities.js';
 import { species, speciesKeys } from '../data/species.js';
 import { DIFFICULTIES, ARCHETYPE_PERKS, COMMAND_STYLES } from '../data/rules.js';
@@ -52,6 +53,7 @@ export default class NewGameUI {
       <form class="setup" id="derelict-setup">
         <section class="step panel">
           <h2 class="founder-preview">Your captain<span id="captain-face"></span></h2>
+          ${founderGallery('captain')}
           ${photoBooth('captain')}
           <div class="setup-row">
             <label>Captain name <input name="captainName" maxlength="40" autocomplete="off" required></label>
@@ -69,6 +71,7 @@ export default class NewGameUI {
           <h2 class="founder-preview">Your co-founder<span id="friend-face"></span></h2>
           <label>How did you get here? <select name="origin">${Object.entries(ORIGINS).map(([key,[label]])=>`<option value="${key}">${esc(label)}</option>`).join('')}</select></label>
           <p id="founding-story" class="founding-story" aria-live="polite"></p>
+          ${founderGallery('friend')}
           ${photoBooth('friend')}
           <div class="setup-row">
             <label>Co-founder name <input name="friendName" maxlength="40" autocomplete="off" required></label>
@@ -104,6 +107,7 @@ export default class NewGameUI {
       for (const role of ['captain', 'friend']) {
         const name = choices[role + 'Name'].trim() || role;
         const species=choices[role+'Species'];
+        highlightGallery(form,role,species);
         this.rootEl.querySelector('#'+role+'-aptitude').textContent=peoples[species].work+' '+bonusText(communities[species].bonus)+' · 20% total';
         const booth=form.querySelector('.photo-booth[data-role="'+role+'"]');
         const portrait=(n,size)=>avatar({name,species,morale:80,rolePreference:role==='captain'?'command':choices.specialty,
@@ -142,6 +146,13 @@ export default class NewGameUI {
         summary();
       });
     }
+    form.addEventListener('click',event=>{
+      const b=event.target.closest('[data-people]');
+      if(!b)return;
+      const role=b.closest('[data-founder]').dataset.founder;
+      form.elements.namedItem(role+'Species').value=b.dataset.people;
+      summary();
+    });
     form.addEventListener('change', summary);
     const friend = form.elements.namedItem('friendName');
     form.addEventListener('input', () => { friend.setCustomValidity(''); summary(); });

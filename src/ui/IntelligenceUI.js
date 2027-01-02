@@ -89,6 +89,7 @@ export function populationLink(region){
 
 import {communities,seats} from '../data/communities.js';
 import {provisions} from '../data/provisions.js';
+import {likeness} from './ClusterArt.js';
 import {bonusText} from '../data/communities.js';
 const serviceNotes=Object.fromEntries(Object.entries(communities).map(([id,c])=>[id,
   bonusText(c.bonus)+'. '+peoples[id].work]));
@@ -115,11 +116,12 @@ function peopleProfile(s,p){
   const portrait=p.id==='whalom'?icon('star'):avatar({name:p.example,species:p.id,
     identity:p.id==='robot'?'Android':undefined,rolePreference:'command',morale:80},96);
   return `<article class="people-record">
-    <div class="people-id">${portrait}<div><small>${p.form}</small><h3>${p.name}</h3>
+    <div class="people-id">${bio?likeness(p.id):portrait}<div><small>${p.form}</small><h3>${p.name}</h3>
     <span>${p.id==='whalom'?'Archive':p.id==='robot'?'Contact':'Example name'} · ${p.example}</span></div></div>
     ${bio?`<p class="tags"><span class="tag">${bio.native?'Native':'Newcomer'}</span><span class="tag">${bio.life} years</span><span class="tag">${worlds} worlds</span></p>
     <p><strong>${bio.trade}</strong> · ${bio.temper}. Individual histories vary.</p>`:''}
     ${p.id==='mubb'?`<details><summary>Open the frame · meet Pimi Rook</summary>
+      <div class="pimi-workshop" role="img" aria-label="Pimi Rook with a spanner beside the open cockpit of a full-size engineering frame"></div>
       <div class="people-id">${avatar({name:p.example,species:'mubb',showPilot:true},144)}
         <p>Actual height 6 inches. The harness, shell and service headset travel between frames.</p></div></details>`:''}
     <p>${p.history}</p>

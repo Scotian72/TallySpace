@@ -1,4 +1,6 @@
-# TallySpace v3.9.2 · Peoples of the cluster
+# TallySpace v3.9.3 · Peoples of the cluster
+
+[Illustrated roster](../assets/ClusterPortraits.png) · [Pimi outside the engineering frame](../assets/PimiWorkshop.png) · [How captain skills affect contracts](BALANCE-v3.9.3.md)
 
 [Open the offline lore desk](Cluster-Lore.html) by downloading the HTML and opening it in a browser. You can skip questions. **Save answers** exports a JSON file that you can send back or load on another computer. The form has no network dependency or automatic submission. Browser storage for local files can vary, so keep the export.
 

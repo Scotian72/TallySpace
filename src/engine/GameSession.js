@@ -70,7 +70,7 @@ import * as SupplyChain from './SupplyChain.js';
 import { distressFuel, resolveFleetCall } from './FleetCalls.js';
 import * as Reach from './Reach.js';
 import * as Regions from './Regions.js';
-import { profession, bargain } from './Professions.js';
+import { profession, bargain, captainPlan } from './Professions.js';
 import * as Academy from './Academy.js';
 import * as Officers from './Officers.js';
 import { renameCrew } from './CrewNames.js';
@@ -2121,6 +2121,9 @@ export default class GameSession {
     const { value, actor } = this.getContractSkill(contract);
     const captainCmd = this.ship.captain?.effectiveSkill('command') ?? 40;
     let chance = 80 - Watches.shortage(this.ship) * 18 - contract.risk * 0.55 + (value - 55) * 0.45 + (captainCmd - 55) * 0.2 + (this.reputation - 20) * 0.06;
+    const plan=captainPlan(this,contract.type);
+    // Split the existing captain weight between command and preparation.
+    if(plan)chance+=plan.points-(captainCmd-55)*0.1;
     chance += modValue(mods, 'success') + modValue(mods, `success_${contract.type}`);
     chance += credentialOdds(this.company.crew, contract, actor);
     chance += Work.combatOdds(this, contract) + (contract.successAdj ?? 0) + Demand.protectionBonus(this, contract);
@@ -2261,7 +2264,7 @@ export default class GameSession {
       upside, strikeChance: strike ? strike.chance : 0 };
     const support = supportCost(this) * days;
     const directCost = support + wages + fuelCost + toll + robotCost + provisionCost;
-    return { support, directCost, margin: expected - directCost - expectedFines, days, payout, advance, chance, outcomes, fuel, fuelCost, wages, toll, robotCost, provisions, provisionCost, expected, profitIfSuccess: payout - directCost - patrolFine, skill, actor: actor?.name ?? 'nobody', combat, illegal: Boolean(rules.illegal), heat: rules.heat ?? null };
+    return { preparation:captainPlan(this,contract.type), support, directCost, margin: expected - directCost - expectedFines, days, payout, advance, chance, outcomes, fuel, fuelCost, wages, toll, robotCost, provisions, provisionCost, expected, profitIfSuccess: payout - directCost - patrolFine, skill, actor: actor?.name ?? 'nobody', combat, illegal: Boolean(rules.illegal), heat: rules.heat ?? null };
   }
 
   // Rank by the actual contract odds so training and endorsements count too.

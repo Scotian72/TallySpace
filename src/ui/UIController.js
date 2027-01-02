@@ -40,7 +40,7 @@ import { previewOrders,orderConflicts } from './AccordDutyUI.js';
 import { pilotNotes,refreshPassage } from './PilotNotesUI.js';
 import { stamp } from './PixelStamps.js';
 import { MAP_LOOKUPS, searchMap } from './MapIndex.js';
-import { DEPARTMENTS, suitability } from '../engine/Professions.js';
+import { DEPARTMENTS, suitability, SUBJECTS } from '../engine/Professions.js';
 import { dossier, captainPlan, summary as crewSpecialty, profileLink as crewFileLink } from './Dossier.js';
 import { newApplication } from '../engine/Forge.js';
 import { forgeDesk, rivalNotice } from './ForgeDesk.js';
@@ -4011,6 +4011,7 @@ export default class UIController {
         ${beforeSettlement === null ? '' : `<p class="${beforeSettlement < 0 ? 'bad' : 'subtext'}">Est. cash before settlement · ${money(beforeSettlement)} after advance, scheduled bills and overdue wages. Fuel purchase at departure · ${trip.departure.units} units for ${money(trip.departure.cost)}.</p>
           <p class="subtext">Empty return · ${trip.back} days · buy ${trip.buy} fuel on arrival. After a week at home, expect ${money(trip.expected)} in cash, or ${money(trip.failed)} if the job fails. Assumes current prices, no other earnings or surprises.</p>`}
         ${this.voyageProvisionLine(s, q.provisions)}
+        ${q.preparation?`<p class="subtext"><strong>${esc(q.preparation.label)}</strong> · ${esc(q.preparation.captain)} · ${esc(SUBJECTS[q.preparation.key])} ${q.preparation.rating}/100 · ${q.preparation.points>0?'+':''}${q.preparation.points} ${Math.abs(q.preparation.points)===1?'point':'points'} before rounding and the 12–95% limits. Included in odds.</p>`:''}
         ${workNotes(s, c, q)}
         ${better?.name ? `<p class="good">With ${esc(better.name)} leading · ${better.chance}% odds (+${better.chance - q.chance} points)</p>` : ''}
         ${this.assignmentCrewLine(readiness)}
